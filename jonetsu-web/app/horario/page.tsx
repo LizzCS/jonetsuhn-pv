@@ -21,8 +21,10 @@ const marcellus = Marcellus({
 
 const RED = "#D42A1B";
 const SUN = "#EE3124";
-const LINE = "#2E2E2E";
-const MUTED = "#A9A9A9";
+const LINE = "#E2E2E2";
+const SOFT = "#F6F6F6";
+const MUTED = "#6B6B6B";
+const TEXT_SOFT = "#4A4A4A";
 
 // Datos de ejemplo: reemplázalos por los de tu API
 const HORARIOS = [
@@ -77,16 +79,16 @@ export default function Horarios() {
 
   return (
     <main className={inter.className}>
-      {/* Fondo negro en toda la página */}
+      {/* Fondo blanco en toda la página */}
       <GlobalStyles
-        styles={{ "html, body": { backgroundColor: "#000", margin: 0 } }}
+        styles={{ "html, body": { backgroundColor: "#fff", margin: 0 } }}
       />
 
       <Box
         sx={{
           minHeight: "100vh",
-          bgcolor: "#000",
-          color: "#fff",
+          bgcolor: "#fff",
+          color: "#000",
           px: 3,
           py: { xs: 5, md: 8 },
         }}
@@ -103,7 +105,7 @@ export default function Horarios() {
           >
             Horarios de servicio
           </Typography>
-          <Typography sx={{ color: "#C9C9C9", mb: 6 }}>
+          <Typography sx={{ color: TEXT_SOFT, mb: 6 }}>
             Elige el horario en que recoges tu pedido y cuántos platos reservas.
           </Typography>
 
@@ -140,19 +142,19 @@ export default function Horarios() {
                           boxShadow: "none",
                           minHeight: 64,
                           px: 2.5,
-                          bgcolor: activo ? RED : "#0C0C0C",
-                          color: "#fff",
-                          border: `1px solid ${activo ? RED : "#3A3A3A"}`,
+                          bgcolor: activo ? RED : "#fff",
+                          color: activo ? "#fff" : "#000",
+                          border: `1px solid ${activo ? RED : "#CFCFCF"}`,
                           "&:hover": {
-                            bgcolor: activo ? RED : "#0C0C0C",
+                            bgcolor: activo ? RED : SOFT,
                             borderColor: SUN,
                             boxShadow: "none",
                           },
                           "&.Mui-disabled": {
-                            bgcolor: "#000",
-                            color: "#8A8A8A",
+                            bgcolor: "#fff",
+                            color: "#9A9A9A",
                             borderStyle: "dashed",
-                            borderColor: "#333",
+                            borderColor: "#D5D5D5",
                           },
                         }}
                       >
@@ -176,7 +178,7 @@ export default function Horarios() {
               <Box
                 sx={{
                   border: `1px solid ${LINE}`,
-                  bgcolor: "#0C0C0C",
+                  bgcolor: SOFT,
                   p: 4,
                   mb: 4,
                 }}
@@ -188,7 +190,7 @@ export default function Horarios() {
                   Lugar de Reserva
                 </Typography>
                 <Typography>Jonetsu Japanese Kitchen</Typography>
-                <Typography sx={{ color: "#C9C9C9" }}>
+                <Typography sx={{ color: TEXT_SOFT }}>
                   San Pedro Sula, Honduras
                 </Typography>
                 <Typography sx={{ color: MUTED }}>
@@ -209,8 +211,9 @@ export default function Horarios() {
                     textTransform: "none",
                     fontWeight: 600,
                     bgcolor: RED,
+                    color: "#fff",
                     "&:hover": { bgcolor: "#B8200F" },
-                    "&.Mui-disabled": { bgcolor: "#1A1A1A", color: MUTED },
+                    "&.Mui-disabled": { bgcolor: "#E8E8E8", color: MUTED },
                   }}
                 >
                   Confirmar Horario
@@ -241,7 +244,7 @@ export default function Horarios() {
                           sx={{
                             aspectRatio: "1 / 1",
                             border: `1px solid ${LINE}`,
-                            bgcolor: "#0C0C0C",
+                            bgcolor: SOFT,
                             display: "grid",
                             placeItems: "center",
                             mb: 1.5,
@@ -253,6 +256,7 @@ export default function Horarios() {
                               aspectRatio: "1 / 1",
                               borderRadius: "50%",
                               bgcolor: SUN,
+                              color: "#fff",
                               display: "grid",
                               placeItems: "center",
                               fontFamily: marcellus.style.fontFamily,
@@ -270,7 +274,7 @@ export default function Horarios() {
                           {p.nombre}
                         </Typography>
                         <Typography
-                          sx={{ color: "#C9C9C9", fontSize: 14, mb: 1.5 }}
+                          sx={{ color: TEXT_SOFT, fontSize: 14, mb: 1.5 }}
                         >
                           {p.descripcion}
                         </Typography>

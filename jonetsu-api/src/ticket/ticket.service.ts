@@ -6,11 +6,8 @@ import {
   NotFoundException,
   OnModuleDestroy,
   OnModuleInit,
-<<<<<<< HEAD
-=======
   ServiceUnavailableException,
   UnauthorizedException,
->>>>>>> aa7d131 (Acceso por dueño, invitados con cookie y endpoints de admin protegidos)
 } from '@nestjs/common';
 
 import { Prisma } from '../generated/prisma/client.js';
@@ -19,7 +16,6 @@ import { PrismaService } from '../prisma/prisma.service.js';
 
 import { exigirAdmin } from '../common/admin.js';
 import { unidadesOcupadas } from '../common/cupos.js';
-import { AccionAdminDto } from '../common/dto/accion-admin.dto.js';
 import {
   ahoraLocal,
   fechaHoraEvento,
@@ -33,13 +29,10 @@ import {
   SEGUNDOS_REVISION_VENCIDOS,
 } from '../common/reglas-negocio.js';
 import { cancelarReservasVencidas } from '../common/vencimientos.js';
-<<<<<<< HEAD
-=======
 import { CorreoService } from '../correo/correo.service.js';
 import { UserService } from '../user/user.service.js';
 import { esAdmin, exigirAccesoTicket } from '../auth/acceso.js';
 import type { Acceso } from '../auth/acceso.js';
->>>>>>> aa7d131 (Acceso por dueño, invitados con cookie y endpoints de admin protegidos)
 
 import {
   generarCodigoAcceso,
@@ -72,15 +65,11 @@ export class TicketService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(TicketService.name);
   private revisionVencidos?: NodeJS.Timeout;
 
-<<<<<<< HEAD
-  constructor(private readonly prisma: PrismaService) {}
-=======
   constructor(
     private readonly prisma: PrismaService,
     private readonly correo: CorreoService,
     private readonly users: UserService,
   ) {}
->>>>>>> aa7d131 (Acceso por dueño, invitados con cookie y endpoints de admin protegidos)
 
   // Revisión periódica de reservas vencidas (además de la que se hace
   // al leer tickets, para que el historial siempre salga al día)
@@ -107,19 +96,12 @@ export class TicketService implements OnModuleInit, OnModuleDestroy {
     clearInterval(this.revisionVencidos);
   }
 
-<<<<<<< HEAD
-  // CREATE - Reservar
-  async create(dto: CreateTicketDto) {
-    /* 
-    const { id_user, id_horario, items, notas } = dto;
-=======
   // CREATE - Reservar. El dueño es el usuario de la sesión; sin sesión,
   // el invitado de dto.invitado (si el correo ya tiene cuenta, 409:
   // debe iniciar sesión).
   async create(dto: CreateTicketDto, acceso: Acceso) {
     const { id_horario, items, notas } = dto;
     const id_user = await this.duenoDelPedido(dto, acceso);
->>>>>>> aa7d131 (Acceso por dueño, invitados con cookie y endpoints de admin protegidos)
 
     // P2002 = código de acceso repetido (muy improbable): se reintenta
     return conReintento(
@@ -192,7 +174,7 @@ export class TicketService implements OnModuleInit, OnModuleDestroy {
         }, SERIALIZABLE),
       'Conflicto al reservar. Intenta nuevamente',
       ['P2034', 'P2002'],
-    ); */
+    );
   }
 
   // READ - Obtener tickets (historial), con filtros opcionales.
@@ -201,7 +183,7 @@ export class TicketService implements OnModuleInit, OnModuleDestroy {
     const alcance = this.alcanceTickets(filtros, acceso);
 
     await cancelarReservasVencidas(this.prisma);
-    /* 
+
     return this.prisma.ticket.findMany({
       where: {
         ...alcance,
@@ -250,19 +232,13 @@ export class TicketService implements OnModuleInit, OnModuleDestroy {
       orderBy: {
         created_at: 'desc',
       },
-    }); */
+    });
   }
 
-<<<<<<< HEAD
-  // READ - Obtener ticket por ID
-  async findOne(id: string) {
-    /* await cancelarReservasVencidas(this.prisma, { id_ticket: id });
-=======
   // READ - Obtener ticket por ID. Con "acceso" se exige ser admin o dueño
   // (los usos internos, ya validados como admin, no lo pasan).
   async findOne(id: string, acceso?: Acceso) {
     await cancelarReservasVencidas(this.prisma, { id_ticket: id });
->>>>>>> aa7d131 (Acceso por dueño, invitados con cookie y endpoints de admin protegidos)
 
     const ticket = await this.prisma.ticket.findUnique({
       where: {
@@ -303,20 +279,16 @@ export class TicketService implements OnModuleInit, OnModuleDestroy {
       throw new NotFoundException('El ticket no existe');
     }
 
-<<<<<<< HEAD
-    return ticket; */
-=======
     if (acceso) {
       exigirAccesoTicket(acceso, ticket);
     }
 
     return ticket;
->>>>>>> aa7d131 (Acceso por dueño, invitados con cookie y endpoints de admin protegidos)
   }
 
   // UPDATE - Solo admin: editar notas o cancelar a pedido del cliente
-  async update(id: string, dto: UpdateTicketDto) {
-    /* await exigirAdmin(this.prisma, dto.id_admin);
+  async update(id: string, dto: UpdateTicketDto, id_admin: string) {
+    await exigirAdmin(this.prisma, id_admin);
 
     const ticket = await this.findOne(id);
 
@@ -369,19 +341,19 @@ export class TicketService implements OnModuleInit, OnModuleDestroy {
         id_ticket: id,
       },
       data,
-    }); */
+    });
   }
 
   // REACTIVAR - El admin le da un nuevo plazo a un ticket cancelado
   // (por ejemplo, el cliente pagó pero no subió el comprobante a tiempo).
   // Se vuelve a revisar el cupo porque al cancelarse lo soltó.
-  async reactivar(id: string, dto: AccionAdminDto) {
-    /* await cancelarReservasVencidas(this.prisma, { id_ticket: id });
+  async reactivar(id: string, id_admin: string) {
+    await cancelarReservasVencidas(this.prisma, { id_ticket: id });
 
     return conReintento(
       () =>
         this.prisma.$transaction(async (tx) => {
-          await exigirAdmin(tx, dto.id_admin);
+          await exigirAdmin(tx, id_admin);
 
           const ticket = await tx.ticket.findUnique({
             where: { id_ticket: id },
@@ -430,18 +402,18 @@ export class TicketService implements OnModuleInit, OnModuleDestroy {
           });
         }, SERIALIZABLE),
       'Conflicto al reactivar el ticket. Intenta nuevamente',
-    ); */
+    );
   }
 
   // REAGENDAR - El admin mueve un ticket confirmado a otro horario cuando
   // el cliente no puede asistir por fuerza mayor. Mismos platos y
   // cantidades; se respetan el total pagado y el código de acceso.
   // El cupo del horario anterior se libera solo al mover el ticket.
-  async reagendar(id: string, dto: ReagendarTicketDto) {
-    /*  return conReintento(
+  async reagendar(id: string, dto: ReagendarTicketDto, id_admin: string) {
+    const ticket = await conReintento(
       () =>
         this.prisma.$transaction(async (tx) => {
-          await exigirAdmin(tx, dto.id_admin);
+          await exigirAdmin(tx, id_admin);
 
           const ticket = await tx.ticket.findUnique({
             where: { id_ticket: id },
@@ -484,19 +456,48 @@ export class TicketService implements OnModuleInit, OnModuleDestroy {
           });
         }, SERIALIZABLE),
       'Conflicto al reagendar el ticket. Intenta nuevamente',
-    ); */
+    );
+
+    // Avisar al cliente del nuevo horario (sin esperar el envío)
+    void this.correo.enviarTicket(id, 'reagendado');
+
+    return ticket;
+  }
+
+  // REENVIAR CORREO - El admin vuelve a mandar el código al cliente
+  // (no le llegó, lo borró, o el SMTP falló al confirmar)
+  async reenviarCorreo(id: string, id_admin: string) {
+    await exigirAdmin(this.prisma, id_admin);
+
+    const ticket = await this.findOne(id);
+
+    if (ticket.estado !== estado_ticket.confirmado) {
+      throw new ConflictException(
+        'Solo se reenvía el código de tickets confirmados',
+      );
+    }
+
+    const enviado = await this.correo.enviarTicket(id, 'confirmado');
+
+    if (!enviado) {
+      throw new ServiceUnavailableException(
+        'No se pudo enviar el correo. Revisa la configuración SMTP',
+      );
+    }
+
+    return { mensaje: 'Correo reenviado correctamente' };
   }
 
   // ENTREGAR - El admin valida el código el día del servicio
-  async entregar(dto: EntregarTicketDto) {
-    /*  const codigo_acceso = normalizarCodigoAcceso(dto.codigo_acceso);
+  async entregar(dto: EntregarTicketDto, id_admin: string) {
+    const codigo_acceso = normalizarCodigoAcceso(dto.codigo_acceso);
 
     if (!CODIGO_FORMATO.test(codigo_acceso)) {
       throw new BadRequestException('codigo_acceso no es válido');
     }
 
     return this.prisma.$transaction(async (tx) => {
-      await exigirAdmin(tx, dto.id_admin);
+      await exigirAdmin(tx, id_admin);
 
       const ticket = await tx.ticket.findUnique({
         where: { codigo_acceso },
@@ -548,18 +549,13 @@ export class TicketService implements OnModuleInit, OnModuleDestroy {
         where: { id_ticket: ticket.id_ticket },
         include: { items: true },
       });
-    }); */
+    });
   }
 
   // DELETE - "Volver" desde la ventana de pago: libera los platos al
   // instante y el cliente arma un pedido nuevo desde su carrito.
   // Solo tickets reservados sin ningún pago; los cancelados se conservan.
-<<<<<<< HEAD
-  async remove(id: string) {
-    /* 
-=======
   async remove(id: string, acceso: Acceso) {
->>>>>>> aa7d131 (Acceso por dueño, invitados con cookie y endpoints de admin protegidos)
     // findOne ya marca como cancelado el ticket si venció
     const ticket = await this.findOne(id, acceso);
 
@@ -583,7 +579,7 @@ export class TicketService implements OnModuleInit, OnModuleDestroy {
 
     return {
       mensaje: 'Ticket eliminado correctamente',
-    }; */
+    };
   }
 
   // Con sesión: el usuario del token. Sin sesión: el invitado del body
@@ -638,7 +634,7 @@ export class TicketService implements OnModuleInit, OnModuleDestroy {
     tx: Prisma.TransactionClient,
     id_horario: string,
   ) {
-    /* const horario = await tx.horario.findFirst({
+    const horario = await tx.horario.findFirst({
       where: { id_horario, activo: true },
       include: { evento: true },
     });
@@ -655,7 +651,7 @@ export class TicketService implements OnModuleInit, OnModuleDestroy {
       throw new ConflictException('Este horario ya pasó');
     }
 
-    return horario; */
+    return horario;
   }
 
   // Comprueba que queden unidades del producto en ese horario y lo devuelve.
@@ -668,7 +664,7 @@ export class TicketService implements OnModuleInit, OnModuleDestroy {
     cantidad: number,
     nombreProducto?: string,
   ) {
-    /* const disponibilidad = await tx.horario_producto.findUnique({
+    const disponibilidad = await tx.horario_producto.findUnique({
       where: {
         id_horario_id_producto: { id_horario, id_producto },
       },
@@ -697,6 +693,5 @@ export class TicketService implements OnModuleInit, OnModuleDestroy {
     }
 
     return disponibilidad.producto;
-   */
   }
 }

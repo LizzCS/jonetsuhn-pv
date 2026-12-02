@@ -1,3 +1,4 @@
+import { ApiTags } from '@nestjs/swagger';
 import {
   Controller,
   Get,
@@ -12,16 +13,12 @@ import {
 import type { Response } from 'express';
 import { idValido } from '../common/id-valido.pipe.js';
 
-<<<<<<< HEAD
-import { AccionAdminDto } from '../common/dto/accion-admin.dto.js';
-=======
 import { SoloAdmin } from '../auth/decorators/solo-admin.decorator.js';
 import { Usuario } from '../auth/decorators/usuario.decorator.js';
 import { ConAcceso } from '../auth/decorators/con-acceso.decorator.js';
 import { AccesoActual } from '../auth/acceso.js';
 import type { Acceso } from '../auth/acceso.js';
 import { AccesoService } from '../auth/acceso.service.js';
->>>>>>> aa7d131 (Acceso por dueño, invitados con cookie y endpoints de admin protegidos)
 import { TicketService } from './ticket.service.js';
 import { CreateTicketDto } from './dto/create-ticket.dto.js';
 import { EntregarTicketDto } from './dto/entregar-ticket.dto.js';
@@ -29,14 +26,12 @@ import { FiltroTicketsDto } from './dto/filtro-tickets.dto.js';
 import { ReagendarTicketDto } from './dto/reagendar-ticket.dto.js';
 import { UpdateTicketDto } from './dto/update-ticket.dto.js';
 
+@ApiTags('tickets')
 @Controller('tickets')
 export class TicketController {
   constructor(
     private readonly ticketService: TicketService,
-<<<<<<< HEAD
-=======
     private readonly accesoService: AccesoService,
->>>>>>> aa7d131 (Acceso por dueño, invitados con cookie y endpoints de admin protegidos)
   ) {}
 
   // POST /tickets  (con sesión, o sin sesión enviando "invitado")
@@ -67,62 +62,56 @@ export class TicketController {
 
   // GET /tickets/:id  (admin o dueño)
   @Get(':id')
-<<<<<<< HEAD
-  findOne(
-    @Param('id', idValido) id: string,
-  ) {
     return this.ticketService.findOne(id);
-=======
   @ConAcceso()
   findOne(@Param('id', idValido) id: string, @AccesoActual() acceso: Acceso) {
     return this.ticketService.findOne(id, acceso);
->>>>>>> aa7d131 (Acceso por dueño, invitados con cookie y endpoints de admin protegidos)
   }
 
   // PATCH /tickets/entregar (admin) — va antes de :id
   @Patch('entregar')
-  entregar(@Body() dto: EntregarTicketDto) {
-    return this.ticketService.entregar(dto);
+  @SoloAdmin()
+  entregar(@Body() dto: EntregarTicketDto, @Usuario('sub') id_admin: string) {
+    return this.ticketService.entregar(dto, id_admin);
   }
 
   // PATCH /tickets/:id/reactivar  (admin)
   @Patch(':id/reactivar')
+  @SoloAdmin()
   reactivar(
     @Param('id', idValido) id: string,
-    @Body() dto: AccionAdminDto,
+    @Usuario('sub') id_admin: string,
   ) {
-    return this.ticketService.reactivar(id, dto);
+    return this.ticketService.reactivar(id, id_admin);
   }
 
   // PATCH /tickets/:id/reagendar  (admin, solo confirmados)
   @Patch(':id/reagendar')
+  @SoloAdmin()
   reagendar(
     @Param('id', idValido) id: string,
     @Body() dto: ReagendarTicketDto,
+    @Usuario('sub') id_admin: string,
   ) {
-    return this.ticketService.reagendar(id, dto);
+    return this.ticketService.reagendar(id, dto, id_admin);
   }
 
   // PATCH /tickets/:id  (admin: notas o cancelar)
   @Patch(':id')
+  @SoloAdmin()
   update(
     @Param('id', idValido) id: string,
     @Body() dto: UpdateTicketDto,
+    @Usuario('sub') id_admin: string,
   ) {
-    return this.ticketService.update(id, dto);
+    return this.ticketService.update(id, dto, id_admin);
   }
 
   // DELETE /tickets/:id  ("Volver" desde la ventana de pago; admin o dueño)
   @Delete(':id')
-<<<<<<< HEAD
-  remove(
-    @Param('id', idValido) id: string,
-  ) {
     return this.ticketService.remove(id);
-=======
   @ConAcceso()
   remove(@Param('id', idValido) id: string, @AccesoActual() acceso: Acceso) {
     return this.ticketService.remove(id, acceso);
->>>>>>> aa7d131 (Acceso por dueño, invitados con cookie y endpoints de admin protegidos)
   }
 }

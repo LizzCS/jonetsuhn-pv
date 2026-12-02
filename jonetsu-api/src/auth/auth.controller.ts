@@ -1,3 +1,4 @@
+import { ApiTags } from '@nestjs/swagger';
 import { Controller, Post, Body, Res } from '@nestjs/common';
 import type { Response } from 'express';
 
@@ -6,6 +7,7 @@ import { LoginDto } from './dto/login-dto.js';
 import { RegisterDto } from './dto/register-dto.js';
 import { COOKIE_SESION, opcionesCookie } from './acceso.js';
 
+@ApiTags('auth')
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}

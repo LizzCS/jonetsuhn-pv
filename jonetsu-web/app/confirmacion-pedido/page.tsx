@@ -30,7 +30,7 @@ const SOFT = "#F6F6F6";
 const MUTED = "#6B6B6B";
 const TEXT_SOFT = "#4A4A4A";
 
-const SEGUNDOS_TOTALES = 15 * 60; // timer de 5 minutos
+const SEGUNDOS_TOTALES = 20 * 60; // timer de 5 minutos
 
 // Datos de ejemplo: reemplázalos por los de tu API / estado del pedido
 const PEDIDO = {

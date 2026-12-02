@@ -287,6 +287,7 @@ export default function Pedidos() {
               alignItems: "start",
             }}
           >
+            {/* Notas - put them in columns? 1 - 1*/}
             <Box>
               <Typography
                 component="h2"
@@ -302,6 +303,22 @@ export default function Pedidos() {
                 value={notas}
                 onChange={(e) => setNotas(e.target.value)}
               />
+              <Button
+                variant="contained"
+                sx={{
+                  mt: 3,
+                  minHeight: 48,
+                  px: 4,
+                  textTransform: "none",
+                  fontWeight: 600,
+                  bgcolor: RED,
+                  color: "#fff",
+                  "&:hover": { bgcolor: "#B8200F" },
+                  "&.Mui-disabled": { bgcolor: "#E8E8E8", color: MUTED },
+                }}
+              >
+                Confirmar Platos y Bebidas
+              </Button>{" "}
             </Box>
           </Box>
         </Box>

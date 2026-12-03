@@ -27,7 +27,11 @@ export async function apiFetch<T>(
   const headers = new Headers(options.headers);
 
   // Agregar Content-Type solamente si hay body
-  if (options.body && !headers.has("Content-Type")) {
+  if (
+    options.body &&
+    !(options.body instanceof FormData) &&
+    !headers.has("Content-Type")
+  ) {
     headers.set("Content-Type", "application/json");
   }
 
@@ -317,4 +321,11 @@ export function getTicket(id: string) {
 // DELETE /tickets/:id: "Volver" desde el pago; libera los cupos al instante
 export function retirarTicket(id: string) {
   return api<{ mensaje: string }>(`/tickets/${id}`, { method: "DELETE" });
+}
+
+export function subirComprobante(id_ticket: string, archivo: File) {
+  const form = new FormData();
+  form.append("id_ticket", id_ticket);
+  form.append("comprobante", archivo);
+  return api<unknown>("/pagos", { method: "POST", body: form });
 }

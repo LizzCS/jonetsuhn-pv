@@ -7,7 +7,6 @@ import ChatWidget from "@/components/ChatWidget";
 import "./globals.css";
 import AppBar from "@/components/AppBar";
 import Footer from "@/components/Footer";
-import ChatbotButton from "@/components/ChatbotButton";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 

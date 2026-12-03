@@ -21,11 +21,16 @@ export default function AdminHorarios({ evento }: { evento: EventoAdmin }) {
   const [mensaje, setMensaje] = useState("");
   const [trabajando, setTrabajando] = useState(false);
 
-  const recargar = useCallback(async () => {
+  // Recarga horarios y productos, y los cupos del horario que quede seleccionado.
+  // Si el horario seleccionado se eliminó, se pasa al primero disponible antes de
+  // pedir sus cupos (pedir los del eliminado devuelve 404).
+  const recargar = useCallback(async (actual: string) => {
     const [h, p] = await Promise.all([obtenerHorarios(evento.id_evento), obtenerProductos()]);
+    const nueva = h.some((x) => x.id_horario === actual) ? actual : (h[0]?.id_horario ?? "");
     setHorarios(h);
     setProductos(p);
-    setSeleccion((prev) => h.some((x) => x.id_horario === prev) ? prev : (h[0]?.id_horario ?? ""));
+    setSeleccion(nueva);
+    setCupos(nueva ? await obtenerCupos(nueva) : []);
   }, [evento.id_evento]);
 
   useEffect(() => {
@@ -36,11 +41,6 @@ export default function AdminHorarios({ evento }: { evento: EventoAdmin }) {
     return () => { vigente = false; };
   }, [evento.id_evento]);
 
-  const recargarCupos = useCallback(async () => {
-    if (seleccion) setCupos(await obtenerCupos(seleccion));
-    else setCupos([]);
-  }, [seleccion]);
-
   useEffect(() => {
     let vigente = true;
     if (!seleccion) return;
@@ -50,24 +50,23 @@ export default function AdminHorarios({ evento }: { evento: EventoAdmin }) {
     return () => { vigente = false; };
   }, [seleccion]);
 
-  async function ejecutar(accion: () => Promise<unknown>, exito: string) {
+  // Devuelve true si la acción se completó, para limpiar los formularios solo en ese caso.
+  async function ejecutar(accion: () => Promise<unknown>, exito: string): Promise<boolean> {
     setTrabajando(true); setError(""); setMensaje("");
-    try { await accion(); await recargar(); await recargarCupos(); setMensaje(exito); }
-    catch (e) { setError(e instanceof Error ? e.message : "No se pudo completar la operación."); }
+    try { await accion(); await recargar(seleccion); setMensaje(exito); return true; }
+    catch (e) { setError(e instanceof Error ? e.message : "No se pudo completar la operación."); return false; }
     finally { setTrabajando(false); }
   }
 
   async function agregarHora(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    await ejecutar(() => crearHorario(evento.id_evento, hora), "Horario agregado.");
-    setHora("");
+    if (await ejecutar(() => crearHorario(evento.id_evento, hora), "Horario agregado.")) setHora("");
   }
 
   async function agregarProducto(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!seleccion || !producto) return;
-    await ejecutar(() => asignarCupo(seleccion, producto, cantidad), "Producto asignado al horario.");
-    setProducto("");
+    if (await ejecutar(() => asignarCupo(seleccion, producto, cantidad), "Producto asignado al horario.")) setProducto("");
   }
 
   return (

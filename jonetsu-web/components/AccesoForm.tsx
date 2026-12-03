@@ -22,7 +22,7 @@ export default function AccesoForm() {
 
   // Quien ya inició sesión no necesita pasar por aquí
   useEffect(() => {
-    if (montado && sesion?.tipo === "cliente") router.replace("/perfil");
+    if (montado && sesion?.tipo === "cliente") router.replace(sesion.rol === "admin" ? "/admin/servicios" : "/perfil");
   }, [montado, sesion, router]);
 
   function texto(f: FormData, campo: string) {
@@ -50,7 +50,7 @@ export default function AccesoForm() {
     try {
       const usuario = await login(texto(f, "email"), String(f.get("password") ?? ""));
       guardarSesion(aSesion(usuario));
-      router.push("/perfil");
+      router.push(usuario.rol === "admin" ? "/admin/servicios" : "/perfil");
     } catch (err) {
       setError(
         err instanceof Error && err.message !== "Failed to fetch"

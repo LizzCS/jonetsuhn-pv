@@ -15,6 +15,7 @@ import { ProductoModule } from './producto/producto.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { ConfigModule } from '@nestjs/config';
 import { CorreoModule } from './correo/correo.module.js';
+import { ChatModule } from './chat/chat.module.js';
 
 @Module({
   imports: [
@@ -33,6 +34,7 @@ import { CorreoModule } from './correo/correo.module.js';
     PagoModule,
     ProductoModule,
     AuthModule,
+    ChatModule,
   ],
   controllers: [AppController],
   providers: [AppService],

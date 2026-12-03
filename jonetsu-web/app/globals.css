@@ -74,6 +74,8 @@
     opacity: 1;
     transform: none;
   }
+
+  /*JUST FOR HORARIO PAGE*/
   #horario {
     display: flex;
     flex-direction: column;

@@ -52,6 +52,9 @@ export default function AppBar() {
                 {label}
               </Link>
             ))}
+            {sesion?.rol === "admin" && (
+              <Link href="/admin/servicios" className={`text-base font-medium text-sun ${focus}`}>Administración</Link>
+            )}
           </nav>
 
           <div className="flex items-center gap-2">
@@ -133,6 +136,9 @@ export default function AppBar() {
                 </Link>
               </li>
             ))}
+            {sesion?.rol === "admin" && (
+              <li><Link href="/admin/servicios" onClick={() => setOpen(false)} className={`block py-3 text-lg text-sun ${focus}`}>Administración</Link></li>
+            )}
           </ul>
         </nav>
       )}

@@ -2,11 +2,11 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Inter, Marcellus } from "next/font/google";
 import { AppRouterCacheProvider } from "@mui/material-nextjs/v15-appRouter";
+import ChatWidget from "@/components/ChatWidget";
 
 import "./globals.css";
 import AppBar from "@/components/AppBar";
 import Footer from "@/components/Footer";
-import ChatbotButton from "@/components/ChatbotButton";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 
@@ -37,7 +37,7 @@ export default function RootLayout({
           {children}
 
           <Footer />
-          <ChatbotButton />
+          <ChatWidget />
         </AppRouterCacheProvider>
       </body>
     </html>

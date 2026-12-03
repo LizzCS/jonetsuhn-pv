@@ -13,18 +13,7 @@ import type { Response, Request } from 'express';
 import { AuthService } from './auth.service.js';
 import { LoginDto } from './dto/login-dto.js';
 import { RegisterDto } from './dto/register-dto.js';
-import { ReenviarCodigoDto, VerificarCorreoDto } from './dto/verificar-dto.js';
-import { VerificacionService } from './verificacion.service.js';
 import { COOKIE_SESION, opcionesCookie } from './acceso.js';
-import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
-
-interface AuthenticatedRequest extends Request {
-  user: {
-    sub?: unknown;
-    role?: unknown;
-    tipo?: unknown;
-  };
-}
 
 @ApiTags('auth')
 @Controller('auth')

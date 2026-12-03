@@ -1,6 +1,12 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useState } from "react";
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useState,
+  type ChangeEvent,
+} from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import {
@@ -21,6 +27,7 @@ import {
   ApiError,
   getTicket,
   retirarTicket,
+  subirComprobante,
   soloFecha,
   soloHora,
   type TicketDetalleApi,
@@ -55,6 +62,16 @@ const POLL_MS = 10_000;
 // Cuenta regresiva fija de 20 minutos (no depende de la hora del servidor)
 const RESERVA_SEG = 20 * 60;
 
+// Peso máximo de la foto del comprobante (ajústalo al límite del backend)
+const MAX_MB = 5;
+
+// Datos para hacer la transferencia (reemplázalos)
+const CUENTA = {
+  banco: "[BANCO]",
+  numero: "[NÚMERO DE CUENTA]",
+  titular: "[TITULAR]",
+};
+
 const titulo = {
   fontFamily: marcellus.style.fontFamily,
   fontWeight: 400,
@@ -75,6 +92,10 @@ function Pago() {
   const [aviso, setAviso] = useState<string | null>(null);
   const [saliendo, setSaliendo] = useState(false);
   const [segundos, setSegundos] = useState(RESERVA_SEG);
+  const [archivo, setArchivo] = useState<File | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [subiendo, setSubiendo] = useState(false);
+  const [errorSubida, setErrorSubida] = useState<string | null>(null);
 
   const cargar = useCallback(
     async (silencioso = false) => {
@@ -103,17 +124,27 @@ function Pago() {
   }, [cargar]);
 
   const estado = ticket?.estado as string | undefined;
+
+  // Un comprobante enviado queda "pendiente" hasta que el staff lo verifica
+  const pagoEnCurso =
+    ticket?.pagos.some(
+      (p) => p.estado === "pendiente" || p.estado === "verificado",
+    ) ?? false;
+  const pagoRechazado =
+    ticket?.pagos.some((p) => p.estado === "rechazado") ?? false;
   const vista: Vista | null = !ticket
     ? null
     : estado === "confirmado" || estado === "entregado"
       ? "pagado"
       : estado === "cancelado"
         ? "expirado"
-        : estado === "reservado"
-          ? segundos === 0
-            ? "expirado"
-            : "pendiente"
-          : "revision"; // el pago ya se envió y espera verificación
+        : pagoEnCurso
+          ? "revision" // el comprobante ya se envió y espera verificación
+          : estado === "reservado"
+            ? segundos === 0
+              ? "expirado"
+              : "pendiente"
+            : "revision";
 
   // Cuenta regresiva (solo mientras corre el plazo)
   useEffect(() => {
@@ -141,6 +172,49 @@ function Pago() {
     } catch (e) {
       setAviso((e as Error).message);
       setSaliendo(false);
+    }
+  };
+
+  // Vista previa de la foto elegida
+  useEffect(() => {
+    if (!archivo) {
+      setPreview(null);
+      return;
+    }
+    const url = URL.createObjectURL(archivo);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [archivo]);
+
+  const elegirArchivo = (e: ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0] ?? null;
+    setErrorSubida(null);
+
+    if (f && !f.type.startsWith("image/")) {
+      setArchivo(null);
+      setErrorSubida("El comprobante debe ser una foto (JPG, PNG o WEBP).");
+      return;
+    }
+    if (f && f.size > MAX_MB * 1024 * 1024) {
+      setArchivo(null);
+      setErrorSubida(`La foto pesa más de ${MAX_MB} MB. Sube una más ligera.`);
+      return;
+    }
+    setArchivo(f);
+  };
+
+  const enviarComprobante = async () => {
+    if (!ticket || !archivo) return;
+    setSubiendo(true);
+    setErrorSubida(null);
+    try {
+      await subirComprobante(ticket.id_ticket, archivo);
+      setArchivo(null);
+      await cargar(); // pasa a "Estamos revisando tu pago"
+    } catch (e) {
+      setErrorSubida((e as Error).message);
+    } finally {
+      setSubiendo(false);
     }
   };
 
@@ -440,7 +514,7 @@ function Pago() {
                     component="h2"
                     sx={{ ...titulo, fontSize: 26, mt: 5, mb: 2 }}
                   >
-                    Link de pago o transferencia
+                    Sube tu comprobante de pago
                   </Typography>
                   <Box
                     sx={{
@@ -451,15 +525,62 @@ function Pago() {
                       fontSize: 14,
                     }}
                   >
-                    Aquí irá el link de pago o las instrucciones de
-                    transferencia (en definición).
+                    Realiza la transferencia y sube una foto de tu comprobante.
+                    <Box sx={{ mt: 1, color: "#000" }}>
+                      {CUENTA.banco} · {CUENTA.numero} · {CUENTA.titular}
+                    </Box>
                   </Box>
 
-                  {/* TODO: enviar el pago/comprobante al endpoint de pagos */}
+                  {pagoRechazado && (
+                    <Alert severity="warning" sx={{ mt: 2, borderRadius: 0 }}>
+                      Tu comprobante anterior fue rechazado. Sube uno nuevo.
+                    </Alert>
+                  )}
+                  {errorSubida && (
+                    <Alert severity="error" sx={{ mt: 2, borderRadius: 0 }}>
+                      {errorSubida}
+                    </Alert>
+                  )}
+
+                  <Box
+                    component="label"
+                    sx={{
+                      mt: 2,
+                      display: "grid",
+                      placeItems: "center",
+                      minHeight: 160,
+                      p: 2,
+                      textAlign: "center",
+                      cursor: "pointer",
+                      border: `2px dashed ${archivo ? RED : LINE}`,
+                      color: MUTED,
+                      fontSize: 14,
+                      "&:hover": { borderColor: SUN },
+                    }}
+                  >
+                    <input
+                      hidden
+                      type="file"
+                      accept="image/*"
+                      onChange={elegirArchivo}
+                    />
+                    {preview ? (
+                      <Box
+                        component="img"
+                        src={preview}
+                        alt="Vista previa del comprobante"
+                        sx={{ maxWidth: "100%", maxHeight: 280 }}
+                      />
+                    ) : (
+                      "Toca para elegir o tomar una foto del comprobante"
+                    )}
+                  </Box>
+
                   <Button
                     fullWidth
                     variant="contained"
-                    onClick={() => cargar()}
+                    disabled={!archivo || subiendo}
+                    onClick={enviarComprobante}
                     sx={{
                       mt: 4,
                       py: 1.5,
@@ -470,7 +591,7 @@ function Pago() {
                       "&:hover": { bgcolor: "#B8200F" },
                     }}
                   >
-                    Ya realicé el pago · revisar estado
+                    {subiendo ? "Enviando comprobante…" : "Enviar comprobante"}
                   </Button>
 
                   <Button

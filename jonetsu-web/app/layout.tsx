@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Inter, Marcellus } from "next/font/google";
 import { AppRouterCacheProvider } from "@mui/material-nextjs/v15-appRouter";
 
@@ -29,8 +30,12 @@ export default function RootLayout({
         className={`${inter.variable} ${marcellus.variable} font-sans antialiased`}
       >
         <AppRouterCacheProvider>
-          <AppBar />
+          <Suspense fallback={null}>
+            <AppBar />
+          </Suspense>
+
           {children}
+
           <Footer />
           <ChatbotButton />
         </AppRouterCacheProvider>

@@ -66,12 +66,13 @@ export const api = apiFetch;
 
 // ---- Respuestas del backend (campos como en Prisma; Decimal llega como string) ----
 
-type ProductoApi = {
+export type ProductoApi = {
   id_producto: string;
   nombre: string;
   descripcion: string | null;
   imagen_url: string | null;
   precio: string | number;
+  categoria?: { id_categoria: string; nombre: string } | null; // 👈 new
 };
 
 export type DisponibilidadApi = {
@@ -122,6 +123,7 @@ function aPlato(p: ProductoApi): Plato {
     imagenUrl: p.imagen_url
       ? `${API_URL}/productos/${p.id_producto}/imagen`
       : null,
+    categoria: p.categoria?.nombre ?? null, // 👈 new
   };
 }
 
@@ -181,7 +183,10 @@ export function aSesion(u: UsuarioApi): Sesion {
 }
 
 // El login solo devuelve nombre y correo; pedimos el perfil completo
-export async function login(email: string, password: string): Promise<UsuarioApi> {
+export async function login(
+  email: string,
+  password: string,
+): Promise<UsuarioApi> {
   const r = await api<{ user: { id_user: string } }>(
     "/auth/login",
     post({ email, password }),
@@ -196,7 +201,10 @@ export function registrar(datos: DatosRegistro) {
 
 // Paso 2: con el código correcto se crea la cuenta y queda la sesión iniciada
 export async function verificarCorreo(email: string, codigo: string) {
-  const r = await api<{ user: UsuarioApi }>("/auth/verificar", post({ email, codigo }));
+  const r = await api<{ user: UsuarioApi }>(
+    "/auth/verificar",
+    post({ email, codigo }),
+  );
   return r.user;
 }
 
@@ -239,4 +247,74 @@ export async function getMisTickets(): Promise<TicketResumen[]> {
       precioUnitario: Number(i.precio_unitario),
     })),
   }));
+}
+export async function verificarSesion(): Promise<boolean> {
+  try {
+    await api("/auth/profile");
+    return true;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) {
+      return false;
+    }
+
+    throw error;
+  }
+}
+// ===== Pegar al final de lib/api.ts =====
+// Usa `api`, `post` y `EstadoTicket`, que ya existen en ese archivo.
+
+// ---- Crear y consultar el ticket ----
+
+export type CrearTicketPayload = {
+  id_horario: string;
+  items: { id_producto: string; cantidad: number }[];
+  notas?: string;
+  // Sin sesión, el API pide los datos del invitado (ver CreateTicketDto):
+  // invitado?: { ... };
+};
+
+// Lo que devuelve POST /tickets (ticket + items)
+export type TicketCreado = {
+  id_ticket: string;
+  codigo_acceso: string;
+  estado: EstadoTicket;
+  expira_en: string;
+  total: string | number;
+};
+
+export type TicketDetalleApi = {
+  id_ticket: string;
+  codigo_acceso: string;
+  estado: EstadoTicket;
+  expira_en: string;
+  total: string | number;
+  notas: string | null;
+  horario: {
+    id_horario: string;
+    id_evento: string;
+    hora: string;
+    evento: { nombre: string; fecha: string };
+  };
+  items: {
+    id_item: string;
+    cantidad: number;
+    precio_unitario: string | number;
+    producto: { nombre: string };
+  }[];
+  pagos: { estado: string }[];
+};
+
+// POST /tickets: reserva los cupos y arranca el plazo de pago
+export function crearTicket(payload: CrearTicketPayload) {
+  return api<TicketCreado>("/tickets", post(payload));
+}
+
+// GET /tickets/:id (solo el dueño o un admin)
+export function getTicket(id: string) {
+  return api<TicketDetalleApi>(`/tickets/${id}`);
+}
+
+// DELETE /tickets/:id: "Volver" desde el pago; libera los cupos al instante
+export function retirarTicket(id: string) {
+  return api<{ mensaje: string }>(`/tickets/${id}`, { method: "DELETE" });
 }

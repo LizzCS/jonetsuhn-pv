@@ -15,11 +15,22 @@ export type Plato = {
   descripcion: string;
   precio: number;
   imagenUrl?: string | null;
+  categoria?: string | null;
 };
 
 const MESES = [
-  "enero", "febrero", "marzo", "abril", "mayo", "junio",
-  "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
+  "enero",
+  "febrero",
+  "marzo",
+  "abril",
+  "mayo",
+  "junio",
+  "julio",
+  "agosto",
+  "septiembre",
+  "octubre",
+  "noviembre",
+  "diciembre",
 ];
 
 // "2026-11-20" -> "20 de noviembre" (sin Date, para que servidor y navegador den lo mismo)

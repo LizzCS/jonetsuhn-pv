@@ -35,6 +35,7 @@ export class UserController {
 
   // POST /users  (registro público, igual que /auth/register)
   @Post()
+  @SoloAdmin()
   create(@Body() dto: CreateUserDto) {
     return this.userService.create(dto);
   }

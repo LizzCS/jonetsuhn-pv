@@ -1,24 +1,40 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import ImageSlot from "./ImageSlot";
 import Reveal from "./Reveal";
 import { formatFecha, type Servicio } from "@/lib/data";
+import { verificarSesion } from "@/lib/api";
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sun";
 
-export default function ServiciosLista({ servicios }: { servicios: Servicio[] }) {
+export default function ServiciosLista({
+  servicios,
+}: {
+  servicios: Servicio[];
+}) {
   const [abierto, setAbierto] = useState(false);
   const [desde, setDesde] = useState("");
   const [hasta, setHasta] = useState("");
+
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [authChecked, setAuthChecked] = useState(false);
+
+  useEffect(() => {
+    verificarSesion()
+      .then(setIsLoggedIn)
+      .finally(() => setAuthChecked(true));
+  }, []);
 
   const visibles = useMemo(
     () =>
       [...servicios]
         .sort((a, b) => a.fecha.localeCompare(b.fecha))
-        .filter((s) => (!desde || s.fecha >= desde) && (!hasta || s.fecha <= hasta)),
+        .filter(
+          (s) => (!desde || s.fecha >= desde) && (!hasta || s.fecha <= hasta),
+        ),
     [servicios, desde, hasta],
   );
 
@@ -116,7 +132,16 @@ export default function ServiciosLista({ servicios }: { servicios: Servicio[] })
             <li key={s.id}>
               <Reveal delay={(i % 2) * 120}>
                 <Link
-                  href={`/servicios/${s.id}`}
+                  href={
+                    !authChecked
+                      ? "#"
+                      : isLoggedIn
+                        ? `/horario/${s.id}`
+                        : "/login"
+                  }
+                  onClick={(e) => {
+                    if (!authChecked) e.preventDefault();
+                  }}
                   className={`group block rounded-2xl ${focus}`}
                 >
                   <ImageSlot
@@ -127,7 +152,9 @@ export default function ServiciosLista({ servicios }: { servicios: Servicio[] })
                   <h3 className="mt-5 font-display text-xl font-normal underline-offset-4 decoration-sun decoration-2 group-hover:underline">
                     {s.nombre}
                   </h3>
-                  <p className="mt-1 text-base text-ink/60">{formatFecha(s.fecha)}</p>
+                  <p className="mt-1 text-base text-ink/60">
+                    {formatFecha(s.fecha)}
+                  </p>
                   <p className="mt-3 max-w-md text-base leading-relaxed text-ink/70">
                     {s.descripcion}
                   </p>

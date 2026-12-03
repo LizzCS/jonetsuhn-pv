@@ -7,7 +7,11 @@ export const metadata = { title: "Menú - Jonetsu" };
 
 export default function MenuPage() {
   return (
-    <Suspense fallback={<p className="py-20 text-center text-lg text-ink/60">Cargando menú…</p>}>
+    <Suspense
+      fallback={
+        <p className="py-20 text-center text-lg text-ink/60">Cargando menú…</p>
+      }
+    >
       <Menu />
     </Suspense>
   );
@@ -19,7 +23,11 @@ async function Menu() {
   try {
     platos = await getPlatos();
   } catch (e) {
-    return <p className="mx-auto max-w-6xl px-6 py-20 text-center text-lg text-ink/70">{(e as Error).message}</p>;
+    return (
+      <p className="mx-auto max-w-6xl px-6 py-20 text-center text-lg text-ink/70">
+        {(e as Error).message}
+      </p>
+    );
   }
 
   return (
@@ -32,7 +40,9 @@ async function Menu() {
       </h1>
 
       {platos.length === 0 && (
-        <p className="text-center text-lg text-ink/70">Aún no hay platos en el menú.</p>
+        <p className="text-center text-lg text-ink/70">
+          Aún no hay platos en el menú.
+        </p>
       )}
 
       <ul className="grid gap-20 sm:gap-28">

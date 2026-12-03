@@ -1,0 +1,565 @@
+"use client";
+
+import { Suspense, useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
+import {
+  Alert,
+  Box,
+  Button,
+  CircularProgress,
+  GlobalStyles,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
+  Typography,
+} from "@mui/material";
+import { Inter, Marcellus } from "next/font/google";
+import {
+  ApiError,
+  getTicket,
+  retirarTicket,
+  soloFecha,
+  soloHora,
+  type TicketDetalleApi,
+} from "@/lib/api";
+import { formatFecha } from "@/lib/data";
+
+// app/confirmacion-pedido/[id]/page.tsx  (id = id_ticket)
+
+const inter = Inter({ subsets: ["latin"], display: "swap" });
+const marcellus = Marcellus({
+  subsets: ["latin"],
+  weight: "400",
+  display: "swap",
+});
+
+const RED = "#D42A1B";
+const SUN = "#EE3124";
+const LINE = "#E2E2E2";
+const SOFT = "#F6F6F6";
+const MUTED = "#6B6B6B";
+const TEXT_SOFT = "#4A4A4A";
+
+// Datos del local (reemplázalos si el API los expone)
+const LOCAL = {
+  nombre: "Jonetsu Japanese Kitchen",
+  ciudad: "San Pedro Sula, Honduras",
+  direccion: "[DIRECCIÓN DEL LOCAL]",
+};
+
+const POLL_MS = 10_000;
+
+// Cuenta regresiva fija de 20 minutos (no depende de la hora del servidor)
+const RESERVA_SEG = 20 * 60;
+
+const titulo = {
+  fontFamily: marcellus.style.fontFamily,
+  fontWeight: 400,
+  margin: 0,
+};
+
+const dinero = (n: number) => `L. ${n.toFixed(2)}`;
+
+type Vista = "pendiente" | "revision" | "pagado" | "expirado";
+
+function Pago() {
+  const { id } = useParams<{ id: string }>();
+  const router = useRouter();
+
+  const [ticket, setTicket] = useState<TicketDetalleApi | null>(null);
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [saliendo, setSaliendo] = useState(false);
+  const [segundos, setSegundos] = useState(RESERVA_SEG);
+
+  const cargar = useCallback(
+    async (silencioso = false) => {
+      try {
+        const t = await getTicket(id);
+        setTicket(t);
+        setError(null);
+      } catch (e) {
+        if (silencioso) return;
+        setError(
+          e instanceof ApiError && e.status === 404
+            ? "No encontramos este pedido."
+            : e instanceof ApiError && e.status === 401
+              ? "Inicia sesión para ver este pedido."
+              : (e as Error).message,
+        );
+      } finally {
+        setCargando(false);
+      }
+    },
+    [id],
+  );
+
+  useEffect(() => {
+    cargar();
+  }, [cargar]);
+
+  const estado = ticket?.estado as string | undefined;
+  const vista: Vista | null = !ticket
+    ? null
+    : estado === "confirmado" || estado === "entregado"
+      ? "pagado"
+      : estado === "cancelado"
+        ? "expirado"
+        : estado === "reservado"
+          ? segundos === 0
+            ? "expirado"
+            : "pendiente"
+          : "revision"; // el pago ya se envió y espera verificación
+
+  // Cuenta regresiva (solo mientras corre el plazo)
+  useEffect(() => {
+    if (vista !== "pendiente") return;
+    const t = setInterval(() => setSegundos((s) => Math.max(0, s - 1)), 1000);
+    return () => clearInterval(t);
+  }, [vista]);
+
+  // Revisa cada 10 s si el staff ya confirmó el pago
+  useEffect(() => {
+    if (vista !== "pendiente" && vista !== "revision") return;
+    const t = setInterval(() => cargar(true), POLL_MS);
+    return () => clearInterval(t);
+  }, [vista, cargar]);
+
+  const volver = async () => {
+    if (!ticket) return;
+    setSaliendo(true);
+    setAviso(null);
+    try {
+      await retirarTicket(ticket.id_ticket);
+      router.push(
+        `/pedido?servicio=${ticket.horario.id_evento}&horario=${ticket.horario.id_horario}`,
+      );
+    } catch (e) {
+      setAviso((e as Error).message);
+      setSaliendo(false);
+    }
+  };
+
+  const mm = String(Math.floor(segundos / 60)).padStart(2, "0");
+  const ss = String(segundos % 60).padStart(2, "0");
+  const progreso = Math.min(100, (segundos / RESERVA_SEG) * 100);
+
+  return (
+    <main className={inter.className}>
+      <GlobalStyles
+        styles={{ "html, body": { backgroundColor: "#fff", margin: 0 } }}
+      />
+
+      <Box
+        sx={{
+          minHeight: "100vh",
+          bgcolor: "#fff",
+          color: "#000",
+          px: 3,
+          py: { xs: 5, md: 8 },
+        }}
+      >
+        <Box sx={{ maxWidth: 1120, mx: "auto" }}>
+          {cargando && (
+            <Box sx={{ display: "grid", placeItems: "center", py: 12 }}>
+              <CircularProgress sx={{ color: RED }} aria-label="Cargando" />
+            </Box>
+          )}
+
+          {!cargando && error && (
+            <Box sx={{ textAlign: "center", py: 12 }}>
+              <Typography sx={{ color: TEXT_SOFT, mb: 3 }}>{error}</Typography>
+              <Button
+                component={Link}
+                href="/servicios"
+                variant="contained"
+                sx={{
+                  borderRadius: 999,
+                  textTransform: "none",
+                  px: 4,
+                  bgcolor: RED,
+                  "&:hover": { bgcolor: "#B8200F" },
+                }}
+              >
+                Ir a servicios
+              </Button>
+            </Box>
+          )}
+
+          {/* ===== PAGO EXITOSO ===== */}
+          {ticket && vista === "pagado" && (
+            <Box sx={{ textAlign: "center", py: { xs: 6, md: 10 } }}>
+              <Box
+                aria-hidden
+                sx={{
+                  width: 96,
+                  height: 96,
+                  borderRadius: "50%",
+                  bgcolor: SUN,
+                  color: "#fff",
+                  display: "grid",
+                  placeItems: "center",
+                  fontFamily: marcellus.style.fontFamily,
+                  fontSize: 44,
+                  mx: "auto",
+                  mb: 4,
+                }}
+              >
+                ✓
+              </Box>
+              <Typography
+                component="h1"
+                sx={{
+                  ...titulo,
+                  fontSize: { xs: 40, md: 64 },
+                  lineHeight: 1.1,
+                }}
+              >
+                Pago exitoso
+              </Typography>
+              <Typography sx={{ color: TEXT_SOFT, mt: 2 }}>
+                Tu pedido fue confirmado. Presenta este código el día del
+                servicio.
+              </Typography>
+              <Typography sx={{ ...titulo, fontSize: 32, mt: 3 }}>
+                {ticket.codigo_acceso}
+              </Typography>
+              <Typography sx={{ color: MUTED, mt: 1 }}>
+                {ticket.horario.evento.nombre} ·{" "}
+                {formatFecha(soloFecha(ticket.horario.evento.fecha))} ·{" "}
+                {soloHora(ticket.horario.hora)}
+              </Typography>
+              <Button
+                component={Link}
+                href="/"
+                variant="contained"
+                sx={{
+                  mt: 5,
+                  minHeight: 48,
+                  px: 4,
+                  borderRadius: 999,
+                  textTransform: "none",
+                  fontWeight: 600,
+                  bgcolor: RED,
+                  "&:hover": { bgcolor: "#B8200F" },
+                }}
+              >
+                Volver al inicio
+              </Button>
+            </Box>
+          )}
+
+          {/* ===== EN REVISIÓN ===== */}
+          {ticket && vista === "revision" && (
+            <Box sx={{ textAlign: "center", py: { xs: 6, md: 10 } }}>
+              <Typography
+                component="h1"
+                sx={{
+                  ...titulo,
+                  fontSize: { xs: 36, md: 56 },
+                  lineHeight: 1.1,
+                }}
+              >
+                Estamos revisando tu pago
+              </Typography>
+              <Typography sx={{ color: TEXT_SOFT, mt: 2 }}>
+                Esta página se actualiza sola cuando el pago sea confirmado.
+              </Typography>
+              <CircularProgress sx={{ color: RED, mt: 4 }} />
+            </Box>
+          )}
+
+          {/* ===== TIEMPO AGOTADO / CANCELADO ===== */}
+          {ticket && vista === "expirado" && (
+            <Box sx={{ textAlign: "center", py: { xs: 6, md: 10 } }}>
+              <Typography
+                component="h1"
+                sx={{
+                  ...titulo,
+                  fontSize: { xs: 36, md: 56 },
+                  lineHeight: 1.1,
+                }}
+              >
+                Se acabó el tiempo
+              </Typography>
+              <Typography sx={{ color: TEXT_SOFT, mt: 2 }}>
+                El pedido no se pagó a tiempo y los platos fueron liberados.
+                Puedes intentarlo de nuevo.
+              </Typography>
+              <Button
+                component={Link}
+                href={`/pedido?servicio=${ticket.horario.id_evento}&horario=${ticket.horario.id_horario}`}
+                variant="contained"
+                sx={{
+                  mt: 5,
+                  minHeight: 48,
+                  px: 4,
+                  borderRadius: 999,
+                  textTransform: "none",
+                  fontWeight: 600,
+                  bgcolor: RED,
+                  "&:hover": { bgcolor: "#B8200F" },
+                }}
+              >
+                Volver a pedir
+              </Button>
+            </Box>
+          )}
+
+          {/* ===== CONFIRMACIÓN / PAGO ===== */}
+          {ticket && vista === "pendiente" && (
+            <>
+              <Box
+                sx={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 3,
+                  flexWrap: "wrap",
+                  mb: 6,
+                }}
+              >
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography
+                    component="h1"
+                    sx={{
+                      ...titulo,
+                      fontSize: { xs: 40, md: 56 },
+                      lineHeight: 1.1,
+                      mb: 1,
+                    }}
+                  >
+                    Confirma tu pedido
+                  </Typography>
+                  <Typography sx={{ color: TEXT_SOFT }}>
+                    Realiza el pago antes de que termine el tiempo para
+                    confirmar tu reserva.
+                  </Typography>
+                </Box>
+
+                <Box
+                  role="timer"
+                  aria-label={`Tiempo restante ${mm}:${ss}`}
+                  sx={{ position: "relative", width: 120, height: 120 }}
+                >
+                  <CircularProgress
+                    variant="determinate"
+                    value={100}
+                    size={120}
+                    thickness={3}
+                    sx={{ color: LINE, position: "absolute", inset: 0 }}
+                  />
+                  <CircularProgress
+                    variant="determinate"
+                    value={progreso}
+                    size={120}
+                    thickness={3}
+                    sx={{ color: segundos <= 60 ? SUN : RED }}
+                  />
+                  <Box
+                    sx={{
+                      position: "absolute",
+                      inset: 0,
+                      display: "grid",
+                      placeItems: "center",
+                    }}
+                  >
+                    <Typography sx={{ ...titulo, fontSize: 28 }}>
+                      {mm}:{ss}
+                    </Typography>
+                  </Box>
+                </Box>
+              </Box>
+
+              {aviso && (
+                <Alert severity="error" sx={{ mb: 3, borderRadius: 0 }}>
+                  {aviso}
+                </Alert>
+              )}
+
+              <Box
+                sx={{
+                  display: "grid",
+                  gap: 4,
+                  gridTemplateColumns: { xs: "1fr", md: "3fr 2fr" },
+                  alignItems: "start",
+                }}
+              >
+                {/* Columna izquierda: desglose + pago */}
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography
+                    component="h2"
+                    sx={{ ...titulo, fontSize: 26, mb: 2 }}
+                  >
+                    Desglose del pedido
+                  </Typography>
+
+                  <Box sx={{ border: `1px solid ${LINE}`, overflowX: "auto" }}>
+                    <Table size="small">
+                      <TableHead>
+                        <TableRow sx={{ bgcolor: SOFT }}>
+                          <TableCell>Plato</TableCell>
+                          <TableCell align="right">Cant</TableCell>
+                          <TableCell align="right">Total</TableCell>
+                        </TableRow>
+                      </TableHead>
+                      <TableBody>
+                        {ticket.items.map((i) => (
+                          <TableRow key={i.id_item}>
+                            <TableCell>{i.producto.nombre}</TableCell>
+                            <TableCell align="right">{i.cantidad}</TableCell>
+                            <TableCell align="right">
+                              {dinero(i.cantidad * Number(i.precio_unitario))}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                        <TableRow>
+                          <TableCell />
+                          <TableCell align="right" sx={{ fontWeight: 700 }}>
+                            TOTAL
+                          </TableCell>
+                          <TableCell align="right" sx={{ fontWeight: 700 }}>
+                            {dinero(Number(ticket.total))}
+                          </TableCell>
+                        </TableRow>
+                      </TableBody>
+                    </Table>
+                  </Box>
+
+                  {ticket.notas && (
+                    <Typography sx={{ color: MUTED, fontSize: 14, mt: 2 }}>
+                      Notas: {ticket.notas}
+                    </Typography>
+                  )}
+
+                  <Typography
+                    component="h2"
+                    sx={{ ...titulo, fontSize: 26, mt: 5, mb: 2 }}
+                  >
+                    Link de pago o transferencia
+                  </Typography>
+                  <Box
+                    sx={{
+                      border: `1px dashed ${LINE}`,
+                      bgcolor: SOFT,
+                      p: 3,
+                      color: MUTED,
+                      fontSize: 14,
+                    }}
+                  >
+                    Aquí irá el link de pago o las instrucciones de
+                    transferencia (en definición).
+                  </Box>
+
+                  {/* TODO: enviar el pago/comprobante al endpoint de pagos */}
+                  <Button
+                    fullWidth
+                    variant="contained"
+                    onClick={() => cargar()}
+                    sx={{
+                      mt: 4,
+                      py: 1.5,
+                      borderRadius: 0,
+                      textTransform: "none",
+                      fontSize: 16,
+                      bgcolor: RED,
+                      "&:hover": { bgcolor: "#B8200F" },
+                    }}
+                  >
+                    Ya realicé el pago · revisar estado
+                  </Button>
+
+                  <Button
+                    fullWidth
+                    onClick={volver}
+                    disabled={saliendo}
+                    sx={{
+                      mt: 1.5,
+                      textTransform: "none",
+                      color: TEXT_SOFT,
+                      textDecoration: "underline",
+                    }}
+                  >
+                    {saliendo ? "Liberando platos…" : "Volver y cambiar pedido"}
+                  </Button>
+                </Box>
+
+                {/* Columna derecha: datos del servicio */}
+                <Box
+                  component="aside"
+                  sx={{ border: `1px solid ${LINE}`, bgcolor: SOFT, p: 4 }}
+                >
+                  <Typography
+                    component="h2"
+                    sx={{ ...titulo, fontSize: 26, mb: 2 }}
+                  >
+                    Datos del servicio
+                  </Typography>
+
+                  <Typography sx={{ fontWeight: 600 }}>
+                    {LOCAL.nombre}
+                  </Typography>
+                  <Typography sx={{ color: TEXT_SOFT }}>
+                    {LOCAL.ciudad}
+                  </Typography>
+                  <Typography sx={{ color: MUTED, mb: 2 }}>
+                    {LOCAL.direccion}
+                  </Typography>
+
+                  <Box
+                    sx={{
+                      display: "grid",
+                      gap: 1,
+                      pt: 2,
+                      borderTop: `1px solid ${LINE}`,
+                      fontSize: 14,
+                    }}
+                  >
+                    {[
+                      ["Servicio", ticket.horario.evento.nombre],
+                      [
+                        "Fecha",
+                        formatFecha(soloFecha(ticket.horario.evento.fecha)),
+                      ],
+                      ["Horario", soloHora(ticket.horario.hora)],
+                      ["Código", ticket.codigo_acceso],
+                    ].map(([k, v]) => (
+                      <Box
+                        key={k}
+                        sx={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          gap: 2,
+                        }}
+                      >
+                        <span style={{ color: MUTED }}>{k}</span>
+                        <span>{v}</span>
+                      </Box>
+                    ))}
+                  </Box>
+
+                  <Typography sx={{ color: MUTED, fontSize: 13, mt: 3 }}>
+                    Recordatorio: el pedido solo se efectúa si está pagado.
+                  </Typography>
+                </Box>
+              </Box>
+            </>
+          )}
+        </Box>
+      </Box>
+    </main>
+  );
+}
+
+// useParams necesita un Suspense para que Next pueda pre-renderizar la ruta
+export default function ConfirmacionPedidoPage() {
+  return (
+    <Suspense fallback={null}>
+      <Pago />
+    </Suspense>
+  );
+}

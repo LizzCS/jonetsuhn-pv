@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Inter, Marcellus } from "next/font/google";
+import { AppRouterCacheProvider } from "@mui/material-nextjs/v15-appRouter";
+
 import "./globals.css";
 import AppBar from "@/components/AppBar";
 import Footer from "@/components/Footer";
 import ChatbotButton from "@/components/ChatbotButton";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
+
 const marcellus = Marcellus({
   subsets: ["latin"],
   weight: "400",
@@ -25,10 +29,16 @@ export default function RootLayout({
       <body
         className={`${inter.variable} ${marcellus.variable} font-sans antialiased`}
       >
-        <AppBar />
-        <main>{children}</main>
-        <Footer />
-        <ChatbotButton />
+        <AppRouterCacheProvider>
+          <Suspense fallback={null}>
+            <AppBar />
+          </Suspense>
+
+          {children}
+
+          <Footer />
+          <ChatbotButton />
+        </AppRouterCacheProvider>
       </body>
     </html>
   );

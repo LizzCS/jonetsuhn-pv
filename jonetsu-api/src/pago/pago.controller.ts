@@ -72,7 +72,6 @@ export class PagoController {
 
   // GET /pagos/:id  (admin o dueño)
   @Get(':id')
-    return this.pagoService.findOne(id);
   @ConAcceso()
   findOne(@Param('id', idValido) id: string, @AccesoActual() acceso: Acceso) {
     return this.pagoService.findOne(id, acceso);
@@ -80,7 +79,6 @@ export class PagoController {
 
   // GET /pagos/:id/comprobante  → devuelve la imagen (admin o dueño)
   @Get(':id/comprobante')
-    const { stream, tipo } = await this.pagoService.comprobante(id);
   @ConAcceso()
   async comprobante(
     @Param('id', idValido) id: string,
@@ -127,7 +125,6 @@ export class PagoController {
 
   // DELETE /pagos/:id  (admin, solo pagos pendientes)
   @Delete(':id')
-    return this.pagoService.remove(id);
   @SoloAdmin()
   remove(@Param('id', idValido) id: string, @Usuario('sub') id_admin: string) {
     return this.pagoService.remove(id, id_admin);

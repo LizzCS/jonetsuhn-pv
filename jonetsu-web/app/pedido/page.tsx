@@ -81,16 +81,13 @@ function Pedidos() {
   const [version, setVersion] = useState(0); // para volver a pedir los cupos
 
   // Trae el servicio, se queda con el horario de la URL y cruza con el catálogo
+  // Sin servicio u horario en la URL no hay nada que cargar
+  const faltanDatos = !servicioId || !horarioId;
+
   useEffect(() => {
-    if (!servicioId || !horarioId) {
-      setError("Primero elige un servicio y un horario.");
-      setCargando(false);
-      return;
-    }
+    if (!servicioId || !horarioId) return;
 
     let cancelado = false;
-    setCargando(true);
-    setError(null);
 
     Promise.all([getEvento(servicioId), getPlatos().catch(() => [] as Plato[])])
       .then(([ev, platos]) => {
@@ -173,6 +170,8 @@ function Pedidos() {
         setSinSesion(true);
       } else if (e instanceof ApiError && e.status === 409) {
         // Cupos o horario cambiaron: refresca las cantidades disponibles
+        setCargando(true);
+        setError(null);
         setVersion((v) => v + 1);
       }
       setErrorEnvio((e as Error).message);
@@ -197,15 +196,15 @@ function Pedidos() {
         }}
       >
         <Box sx={{ maxWidth: 1120, mx: "auto" }}>
-          {cargando && (
+          {cargando && !faltanDatos && (
             <Box sx={{ display: "grid", placeItems: "center", py: 12 }}>
               <CircularProgress sx={{ color: RED }} aria-label="Cargando" />
             </Box>
           )}
 
-          {!cargando && error && (
+          {(faltanDatos || (!cargando && error)) && (
             <Box sx={{ textAlign: "center", py: 12 }}>
-              <Typography sx={{ color: MUTED, mb: 3 }}>{error}</Typography>
+              <Typography sx={{ color: MUTED, mb: 3 }}>{faltanDatos ? "Primero elige un servicio y un horario." : error}</Typography>
               <Button
                 component={Link}
                 href={servicioId ? `/horario/${servicioId}` : "/servicios"}
@@ -223,7 +222,7 @@ function Pedidos() {
             </Box>
           )}
 
-          {!cargando && !error && evento && horario && (
+          {!faltanDatos && !cargando && !error && evento && horario && (
             <>
               {/* Encabezado */}
               <Typography

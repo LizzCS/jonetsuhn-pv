@@ -116,15 +116,21 @@ export class UserService {
     }
   }
 
-  // READ - Obtener todos los users activos
+  // READ - Obtener todos los users activos (solo admin).
+  // "cuenta" indica si tiene contraseña; si es false es un invitado.
   async findAll() {
-    return this.prisma.user.findMany({
+    const users = await this.prisma.user.findMany({
       where: { activo: true },
-      select: camposPublicos,
+      select: { ...camposPublicos, password_hash: true },
       orderBy: {
         created_at: 'desc',
       },
     });
+
+    return users.map(({ password_hash, ...user }) => ({
+      ...user,
+      cuenta: password_hash !== null,
+    }));
   }
 
   // READ - Obtener un user por ID

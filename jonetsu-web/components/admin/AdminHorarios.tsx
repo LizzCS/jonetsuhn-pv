@@ -73,22 +73,37 @@ export default function AdminHorarios({ evento }: { evento: EventoAdmin }) {
     <div className="grid gap-6">
       {error && <Aviso>{error}</Aviso>}
       {mensaje && <Aviso tipo="ok">{mensaje}</Aviso>}
-      <form onSubmit={agregarHora} className="flex flex-wrap items-end gap-3">
-        <Campo label="Nuevo horario (24 h)" type="time" required value={hora} onChange={(e) => setHora(e.target.value)} />
-        <button type="submit" className={boton} disabled={trabajando}>Agregar horario</button>
-      </form>
-      <ul className="flex flex-wrap gap-2">
-        {horarios.map((h) => (
-          <li key={h.id_horario} className="flex items-center gap-2 rounded-xl border border-ink/15 p-2">
-            <button type="button" className={`${seleccion === h.id_horario ? "bg-ink text-paper" : "bg-mist/15"} rounded-full px-4 py-2 text-sm`} onClick={() => setSeleccion(h.id_horario)}>{h.hora.slice(11, 16)}</button>
-            <button type="button" className="text-xs underline" disabled={trabajando} onClick={() => ejecutar(() => actualizarHorario(h.id_horario, { abierto: !h.abierto }), "Disponibilidad actualizada.")}>{h.abierto ? "Abierto" : "Cerrado"}</button>
-            <button type="button" aria-label="Eliminar horario" className="px-2 text-sun" disabled={trabajando} onClick={() => { if (window.confirm("¿Retirar este horario?")) void ejecutar(() => eliminarHorario(h.id_horario), "Horario retirado."); }}>×</button>
-          </li>
-        ))}
-      </ul>
+      <div className="grid gap-3">
+        <h4 className="font-medium"><span className="mr-2 inline-grid h-6 w-6 place-items-center rounded-full bg-ink text-xs text-paper">1</span>Horarios de atención</h4>
+        <form onSubmit={agregarHora} className="flex flex-wrap items-end gap-3">
+          <Campo label="Hora (24 h)" type="time" required value={hora} onChange={(e) => setHora(e.target.value)} />
+          <button type="submit" className={boton} disabled={trabajando}>+ Agregar horario</button>
+        </form>
+        {horarios.length > 0 && (
+          <ul className="flex flex-wrap gap-2">
+            {horarios.map((h) => {
+              const activo = seleccion === h.id_horario;
+              return (
+                <li key={h.id_horario} className={`flex items-center gap-1 rounded-2xl border p-1.5 ${activo ? "border-ink bg-paper shadow-sm" : "border-ink/15 bg-paper"}`}>
+                  <button type="button" aria-pressed={activo} title="Ver los platos de este horario"
+                    className={`rounded-xl px-3 py-1.5 text-base font-medium ${activo ? "bg-ink text-paper" : "hover:bg-mist/20"}`}
+                    onClick={() => setSeleccion(h.id_horario)}>{h.hora.slice(11, 16)}</button>
+                  <button type="button" disabled={trabajando} title={h.abierto ? "Clic para cerrar: los clientes no podrán reservar" : "Clic para abrir a reservas"}
+                    className={`rounded-full px-2.5 py-1 text-xs font-medium ${h.abierto ? "bg-emerald-100 text-emerald-800" : "bg-ink/10 text-ink/60"}`}
+                    onClick={() => ejecutar(() => actualizarHorario(h.id_horario, { abierto: !h.abierto }), h.abierto ? `Horario ${h.hora.slice(11, 16)} cerrado a reservas.` : `Horario ${h.hora.slice(11, 16)} abierto a reservas.`)}>
+                    {h.abierto ? "● Abierto" : "○ Cerrado"}
+                  </button>
+                  <button type="button" aria-label={`Eliminar horario ${h.hora.slice(11, 16)}`} title="Eliminar horario" className="rounded-full px-2 text-lg leading-none text-ink/40 hover:text-sun" disabled={trabajando}
+                    onClick={() => { if (window.confirm(`¿Eliminar el horario de las ${h.hora.slice(11, 16)}?`)) void ejecutar(() => eliminarHorario(h.id_horario), "Horario eliminado."); }}>×</button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
       {seleccion ? (
-        <div className="grid gap-5 border-t border-ink/10 pt-5">
-          <h4 className="font-display text-xl">Productos disponibles en este horario</h4>
+        <div className="grid gap-4 border-t border-ink/10 pt-5">
+          <h4 className="font-medium"><span className="mr-2 inline-grid h-6 w-6 place-items-center rounded-full bg-ink text-xs text-paper">2</span>Platos y cupos a las {horarios.find((h) => h.id_horario === seleccion)?.hora.slice(11, 16)}</h4>
           <form onSubmit={agregarProducto} className="flex flex-wrap items-end gap-3">
             <label className="grid min-w-48 flex-1 gap-2 text-sm font-medium">Plato
               <select className={campo} required value={producto} onChange={(e) => setProducto(e.target.value)}>
@@ -96,14 +111,14 @@ export default function AdminHorarios({ evento }: { evento: EventoAdmin }) {
                 {productos.filter((p) => !cupos.some((c) => c.id_producto === p.id_producto)).map((p) => <option key={p.id_producto} value={p.id_producto}>{p.nombre}</option>)}
               </select>
             </label>
-            <Campo label="Cupo total" type="number" min={0} max={10000} required value={cantidad} onChange={(e) => setCantidad(Number(e.target.value))} />
+            <Campo label="¿Cuántos hay?" type="number" min={0} max={10000} required value={cantidad} onChange={(e) => setCantidad(Number(e.target.value))} />
             <button className={boton} disabled={trabajando}>Asignar</button>
           </form>
-          {cupos.length === 0 ? <p className="text-sm text-ink/60">Aún no hay productos asignados.</p> : (
+          {cupos.length === 0 ? <p className="text-sm text-ink/60">Este horario aún no tiene platos: los clientes no podrán reservar en él hasta que asignes alguno.</p> : (
             <div className="grid gap-3">
               {cupos.map((c) => (
                 <div key={c.id_producto} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-mist/10 p-4">
-                  <div><p className="font-medium">{c.nombre}</p><p className="text-sm text-ink/60">Ocupados: {c.ocupados} · Disponibles: {c.disponibles} · Cupo: {c.cupo_total}</p></div>
+                  <div><p className="font-medium">{c.nombre}</p><p className="text-sm text-ink/60">{c.ocupados} reservados · <span className={c.disponibles === 0 ? "font-medium text-sun" : ""}>{c.disponibles === 0 ? "agotado" : `${c.disponibles} disponibles`}</span> de {c.cupo_total}</p></div>
                   <div className="flex items-center gap-2">
                     <form className="flex items-center gap-2" onSubmit={(e) => {
                       e.preventDefault();
@@ -120,7 +135,7 @@ export default function AdminHorarios({ evento }: { evento: EventoAdmin }) {
             </div>
           )}
         </div>
-      ) : <p className="text-sm text-ink/60">Agrega un horario para asignarle productos.</p>}
+      ) : <p className="text-sm text-ink/60">Agrega el primer horario (por ejemplo 11:30) para luego asignarle platos.</p>}
     </div>
   );
 }

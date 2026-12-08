@@ -10,21 +10,23 @@ async function HorariosContenido({
 }) {
   const { id } = await params;
 
+  // Solo la petición va en el try: el JSX se arma afuera para que los errores
+  // de renderizado lleguen al error boundary en vez de quedar atrapados aquí
+  let evento: Awaited<ReturnType<typeof getEvento>> | null = null;
   try {
-    const evento = await getEvento(id);
-
-    if (!evento) {
-      notFound();
-    }
-
-    return <Horarios evento={evento} />;
+    evento = await getEvento(id);
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) {
       notFound();
     }
-
     throw error;
   }
+
+  if (!evento) {
+    notFound();
+  }
+
+  return <Horarios evento={evento} />;
 }
 
 export default function HorariosPage({

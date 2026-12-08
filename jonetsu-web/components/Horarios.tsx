@@ -89,38 +89,6 @@ export default function Horarios({ evento }: { evento: EventoApi }) {
     setCantidades({});
   };
 
-  // Aumentar cantidad de un producto
-  const aumentarCantidad = (productoId: string, disponibles: number) => {
-    setCantidades((actuales) => {
-      const cantidadActual = actuales[productoId] ?? 0;
-
-      if (cantidadActual >= disponibles) {
-        return actuales;
-      }
-
-      return {
-        ...actuales,
-        [productoId]: cantidadActual + 1,
-      };
-    });
-  };
-
-  // Disminuir cantidad de un producto
-  const disminuirCantidad = (productoId: string) => {
-    setCantidades((actuales) => {
-      const cantidadActual = actuales[productoId] ?? 0;
-
-      if (cantidadActual <= 0) {
-        return actuales;
-      }
-
-      return {
-        ...actuales,
-        [productoId]: cantidadActual - 1,
-      };
-    });
-  };
-
   return (
     <main className={inter.className}>
       <GlobalStyles
@@ -339,7 +307,6 @@ export default function Horarios({ evento }: { evento: EventoApi }) {
                     }}
                   >
                     {horario.productos.map((p) => {
-                      const cantidad = cantidades[p.id_producto] ?? 0;
                       const agotado = p.disponibles <= 0;
 
                       return (

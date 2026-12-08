@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useMemo,
   Suspense,
   useCallback,
   useEffect,
@@ -59,6 +60,13 @@ const LOCAL = {
 
 const POLL_MS = 10_000;
 
+// Mensaje para el cliente cuando no se puede abrir el pedido
+function mensajeCarga(e: unknown) {
+  if (e instanceof ApiError && e.status === 404) return "No encontramos este pedido.";
+  if (e instanceof ApiError && e.status === 401) return "Inicia sesión para ver este pedido.";
+  return e instanceof Error ? e.message : "No se pudo cargar el pedido.";
+}
+
 // Cuenta regresiva fija de 20 minutos (no depende de la hora del servidor)
 const RESERVA_SEG = 20 * 60;
 
@@ -93,35 +101,38 @@ function Pago() {
   const [saliendo, setSaliendo] = useState(false);
   const [segundos, setSegundos] = useState(RESERVA_SEG);
   const [archivo, setArchivo] = useState<File | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
   const [subiendo, setSubiendo] = useState(false);
   const [errorSubida, setErrorSubida] = useState<string | null>(null);
 
-  const cargar = useCallback(
-    async (silencioso = false) => {
-      try {
-        const t = await getTicket(id);
+  // Recarga silenciosa (sondeo cada 10 s): si falla, se mantiene lo que había
+  const cargar = useCallback(async () => {
+    try {
+      setTicket(await getTicket(id));
+      setError(null);
+    } catch {
+      // se reintenta en el siguiente sondeo
+    }
+  }, [id]);
+
+  // Carga inicial: el estado se actualiza solo cuando llega la respuesta
+  useEffect(() => {
+    let vigente = true;
+    getTicket(id)
+      .then((t) => {
+        if (!vigente) return;
         setTicket(t);
         setError(null);
-      } catch (e) {
-        if (silencioso) return;
-        setError(
-          e instanceof ApiError && e.status === 404
-            ? "No encontramos este pedido."
-            : e instanceof ApiError && e.status === 401
-              ? "Inicia sesión para ver este pedido."
-              : (e as Error).message,
-        );
-      } finally {
-        setCargando(false);
-      }
-    },
-    [id],
-  );
-
-  useEffect(() => {
-    cargar();
-  }, [cargar]);
+      })
+      .catch((e: unknown) => {
+        if (vigente) setError(mensajeCarga(e));
+      })
+      .finally(() => {
+        if (vigente) setCargando(false);
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [id]);
 
   const estado = ticket?.estado as string | undefined;
 
@@ -156,7 +167,7 @@ function Pago() {
   // Revisa cada 10 s si el staff ya confirmó el pago
   useEffect(() => {
     if (vista !== "pendiente" && vista !== "revision") return;
-    const t = setInterval(() => cargar(true), POLL_MS);
+    const t = setInterval(() => void cargar(), POLL_MS);
     return () => clearInterval(t);
   }, [vista, cargar]);
 
@@ -175,16 +186,15 @@ function Pago() {
     }
   };
 
-  // Vista previa de la foto elegida
+  // Vista previa de la foto elegida (se deriva del archivo; se libera al cambiarlo)
+  const preview = useMemo(
+    () => (archivo ? URL.createObjectURL(archivo) : null),
+    [archivo],
+  );
   useEffect(() => {
-    if (!archivo) {
-      setPreview(null);
-      return;
-    }
-    const url = URL.createObjectURL(archivo);
-    setPreview(url);
-    return () => URL.revokeObjectURL(url);
-  }, [archivo]);
+    if (!preview) return;
+    return () => URL.revokeObjectURL(preview);
+  }, [preview]);
 
   const elegirArchivo = (e: ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0] ?? null;

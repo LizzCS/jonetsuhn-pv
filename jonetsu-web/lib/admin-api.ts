@@ -73,6 +73,32 @@ export type UsuarioAdmin = {
   nombre: string;
   apellido: string;
   email: string;
+  telefono: string;
+  rol: "cliente" | "admin";
+  created_at: string;
+  // false = invitado (sin contraseña, no puede iniciar sesión)
+  cuenta: boolean;
+};
+
+export type DatosUsuario = {
+  nombre: string;
+  apellido: string;
+  email: string;
+  telefono: string;
+  password?: string;
+};
+
+export type EstadoPagoAdmin = "pendiente" | "verificado" | "rechazado" | "reembolsado";
+
+export type PagoAdmin = {
+  id_pago: string;
+  id_ticket: string;
+  monto: number | string;
+  metodo: string;
+  comprobante_url: string | null;
+  estado: EstadoPagoAdmin;
+  motivo_rechazo: string | null;
+  created_at: string;
 };
 
 const URL_API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000";
@@ -148,4 +174,25 @@ export const quitarCupo = (id: string, id_producto: string) =>
   api(`/horarios/${id}/productos/${id_producto}`, { method: "DELETE" });
 
 export const obtenerTickets = () => api<TicketAdmin[]>("/tickets");
+export const entregarTicket = (codigo_acceso: string) =>
+  api<TicketAdmin>("/tickets/entregar", json("PATCH", { codigo_acceso }));
+export const cancelarTicket = (id: string) =>
+  api(`/tickets/${id}`, json("PATCH", { estado: "cancelado" }));
+export const guardarNotasTicket = (id: string, notas: string) =>
+  api(`/tickets/${id}`, json("PATCH", { notas: notas.trim() || null }));
+export const reenviarCorreoTicket = (id: string) =>
+  api<{ mensaje: string }>(`/tickets/${id}/reenviar-correo`, { method: "POST" });
+
+export const obtenerPagosTicket = (id_ticket: string) =>
+  api<PagoAdmin[]>(`/pagos?id_ticket=${encodeURIComponent(id_ticket)}`);
+export const verificarPago = (id: string, estado: "verificado" | "rechazado", motivo_rechazo?: string) =>
+  api(`/pagos/${id}/verificar`, json("PATCH", { estado, ...(motivo_rechazo ? { motivo_rechazo } : {}) }));
+export const comprobantePago = (id: string) => `${URL_API}/pagos/${id}/comprobante`;
+
 export const obtenerUsuarios = () => api<UsuarioAdmin[]>("/users");
+export const crearUsuario = (datos: DatosUsuario) =>
+  api<UsuarioAdmin>("/users", json("POST", datos));
+export const actualizarUsuario = (id: string, datos: Partial<DatosUsuario>) =>
+  api<UsuarioAdmin>(`/users/${id}`, json("PATCH", datos));
+export const desactivarUsuario = (id: string) =>
+  api(`/users/${id}`, { method: "DELETE" });

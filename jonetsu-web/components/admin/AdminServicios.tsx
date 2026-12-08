@@ -1,170 +1,216 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import ImageSlot from "@/components/ImageSlot";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   crearEvento, actualizarEvento, eliminarEvento, obtenerEventos,
   subirImagenEvento, imagenEvento, type EventoAdmin,
 } from "@/lib/admin-api";
 import AdminHorarios from "./AdminHorarios";
-import { Area, Aviso, boton, botonBorde, campo, Campo, FotoInput } from "./AdminUI";
+import { Area, Aviso, boton, botonBorde, botonPeligro, campo, Campo, Encabezado, Filtros, FotoInput, Insignia, mensajeError, Vacio } from "./AdminUI";
 
 const vacio = { nombre: "", descripcion: "", fecha: "" };
+const hoy = () => new Date().toLocaleDateString("en-CA"); // AAAA-MM-DD local
+
+function fechaLarga(iso: string) {
+  const [a, m, d] = iso.slice(0, 10).split("-").map(Number);
+  return new Date(a, m - 1, d).toLocaleDateString("es-HN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+}
 
 export default function AdminServicios() {
   const [eventos, setEventos] = useState<EventoAdmin[]>([]);
   const [form, setForm] = useState(vacio);
-  const [editando, setEditando] = useState<string | null>(null);
+  const [abierto, setAbierto] = useState(false);
+  const [editando, setEditando] = useState<EventoAdmin | null>(null);
   const [imagen, setImagen] = useState<File | null>(null);
-  const [horariosDe, setHorariosDe] = useState<EventoAdmin | null>(null);
+  const [horariosDe, setHorariosDe] = useState<string | null>(null);
   const [busqueda, setBusqueda] = useState("");
+  const [vista, setVista] = useState<"proximos" | "pasados">("proximos");
   const [mensaje, setMensaje] = useState("");
   const [error, setError] = useState("");
   const [cargando, setCargando] = useState(true);
   const [guardando, setGuardando] = useState(false);
   const [versionImagen, setVersionImagen] = useState(0);
+  const [reinicioFoto, setReinicioFoto] = useState(0);
+  const primerCampo = useRef<HTMLInputElement>(null);
 
-  const cargar = useCallback(async () => {
-    const datos = await obtenerEventos();
-    setEventos(datos);
-  }, []);
+  async function cargar() {
+    setEventos(await obtenerEventos());
+  }
 
   useEffect(() => {
     let vigente = true;
     obtenerEventos()
       .then((datos) => { if (vigente) setEventos(datos); })
-      .catch((e: unknown) => { if (vigente) setError(e instanceof Error ? e.message : "No se pudieron cargar los servicios."); })
+      .catch((e: unknown) => { if (vigente) setError(mensajeError(e, "No se pudieron cargar los servicios.")); })
       .finally(() => { if (vigente) setCargando(false); });
     return () => { vigente = false; };
   }, []);
 
-  const filtrados = useMemo(() => eventos.filter((e) =>
-    `${e.nombre} ${e.descripcion ?? ""} ${e.fecha}`.toLocaleLowerCase().includes(busqueda.toLocaleLowerCase()),
-  ), [eventos, busqueda]);
+  useEffect(() => { if (abierto) primerCampo.current?.focus(); }, [abierto, editando]);
 
-  function limpiar() {
+  const { proximos, pasados } = useMemo(() => {
+    const q = busqueda.trim().toLocaleLowerCase();
+    const lista = eventos
+      .filter((e) => `${e.nombre} ${e.descripcion ?? ""} ${e.fecha}`.toLocaleLowerCase().includes(q))
+      .sort((a, b) => a.fecha.localeCompare(b.fecha));
+    const corte = hoy();
+    return {
+      proximos: lista.filter((e) => e.fecha.slice(0, 10) >= corte),
+      pasados: lista.filter((e) => e.fecha.slice(0, 10) < corte).reverse(),
+    };
+  }, [eventos, busqueda]);
+
+  function cerrar() {
+    setAbierto(false);
     setEditando(null);
     setForm(vacio);
     setImagen(null);
+    setReinicioFoto((n) => n + 1);
+  }
+
+  function nuevo() {
+    cerrar();
+    setError(""); setMensaje("");
+    setAbierto(true);
   }
 
   function editar(e: EventoAdmin) {
-    setEditando(e.id_evento);
+    setEditando(e);
     setForm({ nombre: e.nombre, descripcion: e.descripcion ?? "", fecha: e.fecha.slice(0, 10) });
     setImagen(null);
-    setError("");
-    setMensaje("");
+    setReinicioFoto((n) => n + 1);
+    setError(""); setMensaje("");
+    setAbierto(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   async function guardar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setGuardando(true);
-    setError("");
-    setMensaje("");
+    setGuardando(true); setError(""); setMensaje("");
     try {
-      const actual = eventos.find((ev) => ev.id_evento === editando);
-      // Si no cambia la fecha, no enviarla al editar eventos pasados.
-      const datos = actual
+      // Si no cambia la fecha, no se envía (permite editar servicios pasados)
+      const datos = editando
         ? {
             nombre: form.nombre.trim(),
             descripcion: form.descripcion.trim(),
-            ...(form.fecha !== actual.fecha.slice(0, 10) ? { fecha: form.fecha } : {}),
+            ...(form.fecha !== editando.fecha.slice(0, 10) ? { fecha: form.fecha } : {}),
           }
         : { nombre: form.nombre.trim(), descripcion: form.descripcion.trim(), fecha: form.fecha };
       const guardado = editando
-        ? await actualizarEvento(editando, datos)
+        ? await actualizarEvento(editando.id_evento, datos)
         : await crearEvento(datos as { nombre: string; descripcion: string; fecha: string });
-      let aviso = editando ? "Servicio actualizado." : "Servicio creado.";
+      let aviso = editando ? `«${guardado.nombre}» actualizado.` : `«${guardado.nombre}» creado. Ahora agrégale horarios y cupos.`;
       if (imagen) {
         try {
           await subirImagenEvento(guardado.id_evento, imagen);
           setVersionImagen((n) => n + 1);
         } catch (err) {
-          aviso += ` La imagen no se pudo subir: ${err instanceof Error ? err.message : "error desconocido"}`;
+          aviso += ` La foto no se pudo subir: ${mensajeError(err, "error desconocido")}`;
         }
       }
       await cargar();
-      limpiar();
+      const eraNuevo = !editando;
+      cerrar();
       setMensaje(aviso);
+      // Un servicio nuevo sin horarios no se puede reservar: abre sus horarios
+      if (eraNuevo) setHorariosDe(guardado.id_evento);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo guardar el servicio.");
+      setError(mensajeError(err, "No se pudo guardar el servicio."));
     } finally {
       setGuardando(false);
     }
   }
 
   async function retirar(evento: EventoAdmin) {
-    if (!window.confirm(`¿Retirar el servicio «${evento.nombre}»?`)) return;
-    setError("");
-    setMensaje("");
+    if (!window.confirm(`¿Retirar el servicio «${evento.nombre}»? Dejará de mostrarse a los clientes.`)) return;
+    setError(""); setMensaje("");
     try {
       await eliminarEvento(evento.id_evento);
-      if (horariosDe?.id_evento === evento.id_evento) setHorariosDe(null);
+      if (horariosDe === evento.id_evento) setHorariosDe(null);
+      if (editando?.id_evento === evento.id_evento) cerrar();
       await cargar();
-      setMensaje("Servicio retirado correctamente.");
+      setMensaje(`«${evento.nombre}» retirado.`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo retirar el servicio.");
+      setError(mensajeError(err, "No se pudo retirar el servicio."));
     }
   }
 
+  const lista = vista === "proximos" ? proximos : pasados;
+
   return (
-    <div className="grid gap-10">
-      <div>
-        <h2 className="font-display text-3xl">Servicios</h2>
-        <p className="mt-2 text-ink/65">Publica servicios, agrega fotografías y administra sus horarios y cupos.</p>
-      </div>
-      {error && <Aviso>{error}</Aviso>}
-      {mensaje && <Aviso tipo="ok">{mensaje}</Aviso>}
+    <div className="grid gap-8">
+      <Encabezado titulo="Servicios" descripcion="Cada servicio es una fecha en la que se atiende. Dentro de cada uno defines los horarios y cuántos platos hay disponibles.">
+        {!abierto && <button type="button" className={boton} onClick={nuevo}>+ Nuevo servicio</button>}
+      </Encabezado>
 
-      <form onSubmit={guardar} className="grid gap-5 rounded-2xl border border-ink/15 bg-mist/10 p-5 sm:p-7">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="font-display text-2xl">{editando ? "Editar servicio" : "Nuevo servicio"}</h3>
-          {editando && <button type="button" className={botonBorde} onClick={limpiar}>Cancelar edición</button>}
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Campo label="Nombre del servicio" value={form.nombre} required maxLength={150} onChange={(e) => setForm({ ...form, nombre: e.target.value })} />
-          <Campo label="Fecha" type="date" value={form.fecha} required onChange={(e) => setForm({ ...form, fecha: e.target.value })} />
-        </div>
-        <Area label="Descripción" value={form.descripcion} maxLength={1000} onChange={(e) => setForm({ ...form, descripcion: e.target.value })} />
-        <FotoInput onChange={setImagen} />
-        <button className={`${boton} w-fit`} disabled={guardando}>{guardando ? "Guardando…" : editando ? "Guardar cambios" : "Crear servicio"}</button>
-      </form>
+      {error && <Aviso onCerrar={() => setError("")}>{error}</Aviso>}
+      {mensaje && <Aviso tipo="ok" onCerrar={() => setMensaje("")}>{mensaje}</Aviso>}
 
-      <section>
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
-          <h3 className="font-display text-2xl">Servicios registrados</h3>
-          <input className={`${campo} max-w-xs`} aria-label="Buscar servicios" placeholder="Buscar servicio…" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
-        </div>
-        {cargando ? <p>Cargando servicios…</p> : filtrados.length === 0 ? <p className="text-ink/60">No hay servicios que mostrar.</p> : (
+      {abierto && (
+        <form onSubmit={guardar} className="grid gap-5 rounded-2xl border border-ink/15 bg-mist/10 p-5 sm:p-7">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h3 className="font-display text-2xl">{editando ? `Editar «${editando.nombre}»` : "Nuevo servicio"}</h3>
+            <button type="button" className={botonBorde} onClick={cerrar}>Cancelar</button>
+          </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            {filtrados.map((servicio) => (
-              <article key={servicio.id_evento} className="overflow-hidden rounded-2xl border border-ink/15">
-                <ImageSlot src={servicio.imagen_url ? `${imagenEvento(servicio.id_evento)}?v=${versionImagen}` : null} alt={servicio.nombre} className="aspect-[16/7] rounded-none" />
-                <div className="p-5">
-                  <p className="text-sm text-sun">{servicio.fecha.slice(0, 10)}</p>
-                  <h4 className="mt-1 font-display text-xl">{servicio.nombre}</h4>
-                  <p className="mt-2 line-clamp-2 text-sm text-ink/65">{servicio.descripcion || "Sin descripción"}</p>
-                  <div className="mt-5 flex flex-wrap gap-2">
-                    <button className={botonBorde} type="button" onClick={() => editar(servicio)}>Editar</button>
-                    <button className={botonBorde} type="button" onClick={() => { setHorariosDe(servicio); setError(""); }}>Horarios y cupos</button>
-                    <button className="rounded-full border border-sun/50 px-4 py-2 text-sm text-sun hover:bg-sun/10" type="button" onClick={() => retirar(servicio)}>Retirar</button>
+            <Campo ref={primerCampo} label="Nombre del servicio" placeholder="Ej.: Noche de Ramen" value={form.nombre} required maxLength={150} onChange={(e) => setForm({ ...form, nombre: e.target.value })} />
+            <Campo label="Fecha" type="date" value={form.fecha} required min={editando ? undefined : hoy()} onChange={(e) => setForm({ ...form, fecha: e.target.value })} ayuda={form.fecha ? fechaLarga(form.fecha) : "Día en que se atiende."} />
+          </div>
+          <Area label="Descripción" placeholder="Ej.: Servicio en el local de Col. Palmira" value={form.descripcion} maxLength={1000} onChange={(e) => setForm({ ...form, descripcion: e.target.value })} />
+          <FotoInput key={reinicioFoto} onChange={setImagen} actual={editando?.imagen_url ? `${imagenEvento(editando.id_evento)}?v=${versionImagen}` : null} />
+          <button className={`${boton} w-fit`} disabled={guardando}>{guardando ? "Guardando…" : editando ? "Guardar cambios" : "Crear servicio"}</button>
+        </form>
+      )}
+
+      <section className="grid gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Filtros etiqueta="Ver servicios" valor={vista} onCambio={setVista} opciones={[
+            { id: "proximos", nombre: "Próximos", total: proximos.length },
+            { id: "pasados", nombre: "Pasados", total: pasados.length },
+          ]} />
+          <input type="search" className={`${campo} sm:max-w-xs`} aria-label="Buscar servicios" placeholder="Buscar servicio…" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+        </div>
+
+        {cargando ? <p role="status">Cargando servicios…</p> : lista.length === 0 ? (
+          <Vacio>
+            {busqueda ? "Ningún servicio coincide con la búsqueda." : vista === "proximos" ? "No hay servicios próximos. Crea uno con «+ Nuevo servicio»." : "No hay servicios pasados."}
+          </Vacio>
+        ) : (
+          <div className="grid gap-3">
+            {lista.map((s) => {
+              const abiertoHorarios = horariosDe === s.id_evento;
+              return (
+                <article key={s.id_evento} className={`overflow-hidden rounded-2xl border ${abiertoHorarios ? "border-ink/40" : "border-ink/15"} ${vista === "pasados" ? "opacity-75" : ""}`}>
+                  <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
+                    <div className="h-24 w-full shrink-0 rounded-xl bg-mist/20 bg-cover bg-center sm:w-36"
+                      style={s.imagen_url ? { backgroundImage: `url('${imagenEvento(s.id_evento)}?v=${versionImagen}')` } : undefined}
+                      role="img" aria-label={s.imagen_url ? s.nombre : "Sin foto"} />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm text-sun first-letter:uppercase">{fechaLarga(s.fecha)}</p>
+                      <h4 className="mt-0.5 font-display text-xl">{s.nombre}</h4>
+                      <p className="mt-1 line-clamp-1 text-sm text-ink/60">{s.descripcion || "Sin descripción"}</p>
+                      {!s.imagen_url && <div className="mt-2"><Insignia>Sin foto</Insignia></div>}
+                    </div>
+                    <div className="flex flex-wrap gap-2 sm:justify-end">
+                      <button className={abiertoHorarios ? boton : botonBorde} type="button" aria-expanded={abiertoHorarios}
+                        onClick={() => { setHorariosDe(abiertoHorarios ? null : s.id_evento); setError(""); }}>
+                        {abiertoHorarios ? "Ocultar horarios" : "Horarios y cupos"}
+                      </button>
+                      <button className={`${botonBorde} px-4`} type="button" onClick={() => editar(s)}>Editar</button>
+                      <button className={botonPeligro} type="button" onClick={() => retirar(s)}>Retirar</button>
+                    </div>
                   </div>
-                </div>
-              </article>
-            ))}
+                  {abiertoHorarios && (
+                    <div className="border-t border-ink/10 bg-mist/5 p-4 sm:p-6">
+                      <AdminHorarios evento={s} />
+                    </div>
+                  )}
+                </article>
+              );
+            })}
           </div>
         )}
       </section>
-      {horariosDe && (
-        <section className="rounded-2xl border border-ink/20 p-5 sm:p-7">
-          <div className="mb-6 flex items-center justify-between gap-3">
-            <div><p className="text-xs uppercase tracking-widest text-sun">Horarios y cupos</p><h3 className="font-display text-2xl">{horariosDe.nombre}</h3></div>
-            <button type="button" className={botonBorde} onClick={() => setHorariosDe(null)}>Cerrar</button>
-          </div>
-          <AdminHorarios evento={horariosDe} />
-        </section>
-      )}
     </div>
   );
 }

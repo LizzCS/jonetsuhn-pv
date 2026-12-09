@@ -68,6 +68,15 @@ export async function apiFetch<T>(
 // Alias para hacer las llamadas más cortas
 export const api = apiFetch;
 
+export type AccesoInvitado = {
+  tipo: "invitado";
+  guestId: string;
+};
+
+export async function crearSesionInvitado() {
+  return api<AccesoInvitado>("/auth/guest", post({}));
+}
+
 // ---- Respuestas del backend (campos como en Prisma; Decimal llega como string) ----
 
 export type ProductoApi = {

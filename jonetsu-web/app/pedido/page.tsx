@@ -26,7 +26,7 @@ import {
   type HorarioApi,
 } from "@/lib/api";
 import type { Plato } from "@/lib/data";
-
+import { useSesion } from "@/lib/session";
 // app/pedido/page.tsx
 // Se llega desde la página de horarios con:
 //   /pedido?servicio=<id_evento>&horario=<id_horario>
@@ -64,6 +64,7 @@ function Pedidos() {
   const params = useSearchParams();
   const servicioId = params.get("servicio");
   const horarioId = params.get("horario");
+  const sesion = useSesion();
 
   const [evento, setEvento] = useState<EventoApi | null>(null);
   const [horario, setHorario] = useState<HorarioApi | null>(null);
@@ -153,8 +154,14 @@ function Pedidos() {
 
   // Crea el ticket (POST /tickets). El API valida horario abierto, cupos y
   // precios; el total y la expiración los calcula el servidor.
+
   const confirmar = async () => {
     if (!horario || lineas.length === 0 || enviando) return;
+
+    if (!sesion) {
+      router.push("/acceso");
+      return;
+    }
 
     setEnviando(true);
     setErrorEnvio(null);
@@ -163,8 +170,21 @@ function Pedidos() {
     try {
       const ticket = await crearTicket({
         id_horario: horario.id_horario,
-        items: lineas.map((l) => ({ id_producto: l.id, cantidad: l.cant })),
+        items: lineas.map((l) => ({
+          id_producto: l.id,
+          cantidad: l.cant,
+        })),
         ...(notas.trim() && { notas: notas.trim() }),
+
+        // Send guest details only for a guest session.
+        ...(sesion.tipo === "invitado" && {
+          invitado: {
+            nombre: sesion.nombre,
+            apellido: sesion.apellido,
+            email: sesion.email,
+            telefono: sesion.telefono,
+          },
+        }),
       });
 
       router.push(`/confirmacion-pedido/${ticket.id_ticket}`);
@@ -172,9 +192,9 @@ function Pedidos() {
       if (e instanceof ApiError && e.status === 401) {
         setSinSesion(true);
       } else if (e instanceof ApiError && e.status === 409) {
-        // Cupos o horario cambiaron: refresca las cantidades disponibles
         setVersion((v) => v + 1);
       }
+
       setErrorEnvio((e as Error).message);
     } finally {
       setEnviando(false);

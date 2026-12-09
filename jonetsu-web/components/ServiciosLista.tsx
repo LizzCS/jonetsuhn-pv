@@ -132,13 +132,7 @@ export default function ServiciosLista({
             <li key={s.id}>
               <Reveal delay={(i % 2) * 120}>
                 <Link
-                  href={
-                    !authChecked
-                      ? "#"
-                      : isLoggedIn
-                        ? `/horario/${s.id}`
-                        : "/login"
-                  }
+                  href={!authChecked ? "#" : `/horario/${s.id}`}
                   onClick={(e) => {
                     if (!authChecked) e.preventDefault();
                   }}

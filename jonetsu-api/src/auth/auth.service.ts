@@ -5,6 +5,7 @@ import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { UsuarioToken } from './decorators/usuario.decorator.js';
 import { LoginDto } from './dto/login-dto.js';
+import { randomUUID } from 'crypto';
 
 @Injectable()
 export class AuthService {
@@ -52,6 +53,20 @@ export class AuthService {
         email: user.email,
         rol: user.rol,
       },
+    };
+  }
+
+  async crearSesionInvitado() {
+    const guestId = randomUUID();
+
+    const guestToken = await this.jwtService.signAsync({
+      sub: guestId,
+      type: 'guest',
+    });
+
+    return {
+      guestToken,
+      guestId,
     };
   }
 

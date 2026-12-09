@@ -14,6 +14,18 @@ import { AuthService } from './auth.service.js';
 import { LoginDto } from './dto/login-dto.js';
 import { RegisterDto } from './dto/register-dto.js';
 import { COOKIE_SESION, opcionesCookie } from './acceso.js';
+import { VerificacionService } from './verificacion.service.js';
+import { ReenviarCodigoDto, VerificarCorreoDto } from './dto/verificar-dto.js';
+
+import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
+
+type AuthenticatedRequest = Request & {
+  user: {
+    sub: string;
+    email: string;
+    role: string;
+  };
+};
 
 @ApiTags('auth')
 @Controller('auth')
@@ -85,5 +97,23 @@ export class AuthController {
   @Get('profile')
   getProfile(@Req() req: AuthenticatedRequest) {
     return req.user;
+  }
+
+  @Post('guest')
+  async crearInvitado(@Res({ passthrough: true }) res: Response) {
+    const result = await this.authService.crearSesionInvitado();
+
+    res.cookie('guest_token', result.guestToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'strict',
+      maxAge: 24 * 60 * 60 * 1000,
+      path: '/',
+    });
+
+    return {
+      tipo: 'invitado',
+      guestId: result.guestId,
+    };
   }
 }

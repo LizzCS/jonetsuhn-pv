@@ -61,8 +61,8 @@ export class TicketController {
   }
 
   // GET /tickets/:id  (admin o dueño)
+  // GET /tickets/:id (admin o dueño)
   @Get(':id')
-    return this.ticketService.findOne(id);
   @ConAcceso()
   findOne(@Param('id', idValido) id: string, @AccesoActual() acceso: Acceso) {
     return this.ticketService.findOne(id, acceso);
@@ -119,7 +119,6 @@ export class TicketController {
 
   // DELETE /tickets/:id  ("Volver" desde la ventana de pago; admin o dueño)
   @Delete(':id')
-    return this.ticketService.remove(id);
   @ConAcceso()
   remove(@Param('id', idValido) id: string, @AccesoActual() acceso: Acceso) {
     return this.ticketService.remove(id, acceso);

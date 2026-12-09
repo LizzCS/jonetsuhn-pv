@@ -7,14 +7,11 @@ export const metadata = { title: "Servicios - Jonetsu" };
 
 // Se pide al API en cada visita (los cupos cambian); el encabezado sale de inmediato.
 async function Servicios() {
-  let servicios;
   try {
-    servicios = await getServicios();
+    return <ServiciosLista servicios={await getServicios()} />;
   } catch (e) {
     return <AvisoError mensaje={(e as Error).message} />;
   }
-  // ServiciosLista verifica la sesión por su cuenta.
-  return <ServiciosLista servicios={servicios} />;
 }
 
 function AvisoError({ mensaje }: { mensaje: string }) {

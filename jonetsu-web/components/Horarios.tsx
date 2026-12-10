@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Box, Button, GlobalStyles, Grid, Typography } from "@mui/material";
 import { Inter, Marcellus } from "next/font/google";
-import type { EventoApi } from "@/lib/api";
+import { imagenProducto, type EventoApi } from "@/lib/api";
 import { useRouter } from "next/navigation";
 const inter = Inter({ subsets: ["latin"], display: "swap" });
 
@@ -315,34 +315,56 @@ export default function Horarios({ evento }: { evento: EventoApi }) {
                           component="article"
                           sx={{ minWidth: 0 }}
                         >
-                          {/* Imagen provisional */}
-                          <Box
-                            aria-hidden
-                            sx={{
-                              aspectRatio: "1 / 1",
-                              border: `1px solid ${LINE}`,
-                              bgcolor: SOFT,
-                              display: "grid",
-                              placeItems: "center",
-                              mb: 1.5,
-                            }}
-                          >
+                          {p.imagen_url ? (
                             <Box
+                              component="img"
+                              src={imagenProducto(p.id_producto)}
+                              alt={p.nombre}
+                              loading="lazy"
                               sx={{
-                                width: "62%",
+                                display: "block",
+                                width: "100%",
                                 aspectRatio: "1 / 1",
-                                borderRadius: "50%",
-                                bgcolor: SUN,
-                                color: "#fff",
+                                objectFit: "cover",
+                                border: `1px solid ${LINE}`,
+                                bgcolor: SOFT,
+                                mb: 1.5,
+                                ...(agotado && {
+                                  filter: "grayscale(1)",
+                                  opacity: 0.5,
+                                }),
+                              }}
+                            />
+                          ) : (
+                            // Sin imagen: la inicial del plato
+                            <Box
+                              aria-hidden
+                              sx={{
+                                aspectRatio: "1 / 1",
+                                border: `1px solid ${LINE}`,
+                                bgcolor: SOFT,
                                 display: "grid",
                                 placeItems: "center",
-                                fontFamily: marcellus.style.fontFamily,
-                                fontSize: 40,
+                                mb: 1.5,
                               }}
                             >
-                              {p.nombre.charAt(0)}
+                              <Box
+                                sx={{
+                                  width: "62%",
+                                  aspectRatio: "1 / 1",
+                                  borderRadius: "50%",
+                                  bgcolor: agotado ? "#BDBDBD" : SUN,
+                                  color: "#fff",
+                                  display: "grid",
+                                  placeItems: "center",
+                                  fontFamily: marcellus.style.fontFamily,
+                                  fontSize: 40,
+                                }}
+                              >
+                                {p.nombre.charAt(0)}
+                              </Box>
                             </Box>
-                          </Box>
+                          )}
 
                           <Typography
                             component="h3"

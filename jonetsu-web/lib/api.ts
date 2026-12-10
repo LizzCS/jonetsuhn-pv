@@ -83,6 +83,7 @@ export type DisponibilidadApi = {
   id_producto: string;
   nombre: string;
   precio: string | number;
+  imagen_url?: string | null;
   cupo_total: number;
   disponibles: number;
 };
@@ -102,6 +103,10 @@ export type EventoApi = {
   fecha: string;
   horarios: HorarioApi[];
 };
+
+// URL pública de la imagen de un plato
+export const imagenProducto = (id_producto: string) =>
+  `${API_URL}/productos/${id_producto}/imagen`;
 
 // ---- Adaptadores a los tipos que ya usan los componentes ----
 

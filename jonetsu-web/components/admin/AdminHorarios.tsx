@@ -187,9 +187,9 @@ export default function AdminHorarios({ evento }: { evento: EventoAdmin }) {
           {cupos.length === 0 ? <p className="text-sm text-ink/60">Este horario aún no tiene platos: los clientes no podrán reservar en él hasta que asignes alguno.</p> : (
             <div className="grid gap-3">
               {cupos.map((c) => (
-                <div key={c.id_producto} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-mist/10 p-4">
-                  <div className="flex items-center gap-3"><Miniatura producto={productos.find((p) => p.id_producto === c.id_producto)} nombre={c.nombre} /><div><p className="font-medium">{c.nombre}</p><p className="text-sm text-ink/60">{c.ocupados} reservados · <span className={c.disponibles === 0 ? "font-medium text-sun" : ""}>{c.disponibles === 0 ? "agotado" : `${c.disponibles} disponibles`}</span> de {c.cupo_total}</p></div></div>
-                  <div className="flex items-center gap-2">
+                <div key={c.id_producto} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-mist/10 p-3 sm:p-4">
+                  <div className="flex min-w-0 items-center gap-3"><Miniatura producto={productos.find((p) => p.id_producto === c.id_producto)} nombre={c.nombre} /><div><p className="font-medium">{c.nombre}</p><p className="text-sm text-ink/60">{c.ocupados} reservados · <span className={c.disponibles === 0 ? "font-medium text-sun" : ""}>{c.disponibles === 0 ? "agotado" : `${c.disponibles} disponibles`}</span> de {c.cupo_total}</p></div></div>
+                  <div className="flex flex-wrap items-center gap-2">
                     <form className="flex items-center gap-2" onSubmit={(e) => {
                       e.preventDefault();
                       const n = Number(new FormData(e.currentTarget).get("cupo"));

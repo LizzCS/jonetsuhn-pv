@@ -3,6 +3,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import logo from "@/assets/logo-jonetsu.png";
+// Mismo logo con las letras en blanco, para el panel de administración (oscuro)
+import logoBlanco from "@/assets/logo-jonetsu-blanco.png";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { useSesion } from "@/lib/session";
@@ -37,7 +39,7 @@ export default function AppBar() {
           className={`flex shrink-0 items-center ${focus}`}
         >
           <Image
-            src={logo}
+            src={pathname.startsWith("/admin") ? logoBlanco : logo}
             alt=""
             priority
             sizes="120px"

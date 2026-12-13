@@ -260,14 +260,16 @@ export default function PerfilContenido() {
                   <p className="text-sm text-ink/60 sm:text-base">
                     {formatFecha(t.fecha)}, {formatHora(t.hora)} · {t.codigoAcceso}
                   </p>
-                  <div className="mt-2 sm:hidden">
+                  {/* En celular el estado y el total van debajo, para dejarle ancho al nombre */}
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 sm:hidden">
                     <EstadoPedido estado={t.estado} />
+                    <span className="text-base font-medium whitespace-nowrap">L {totalDe(t)}</span>
                   </div>
                 </div>
                 <div className="hidden sm:block">
                   <EstadoPedido estado={t.estado} />
                 </div>
-                <span className="text-base font-medium whitespace-nowrap">L {totalDe(t)}</span>
+                <span className="hidden text-base font-medium whitespace-nowrap sm:inline">L {totalDe(t)}</span>
                 <span
                   aria-hidden="true"
                   className="text-ink/40 transition-transform group-hover:translate-x-1 group-hover:text-ink"

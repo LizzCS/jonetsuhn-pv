@@ -12,7 +12,7 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 
 // components/ChatWidget.tsx
 // Se monta una sola vez en app/layout.tsx:  <ChatWidget />
@@ -67,13 +67,16 @@ function Chat() {
         body: JSON.stringify({ mensajes: nuevo.slice(-MAX_HISTORIAL) }),
       });
       setMensajes([...nuevo, { role: "assistant", content: r.respuesta }]);
-    } catch {
+    } catch (e) {
+      // 429: se pasó del límite de mensajes por minuto del API
+      const limite = e instanceof ApiError && e.status === 429;
       setMensajes([
         ...nuevo,
         {
           role: "assistant",
-          content:
-            "Ahora mismo no puedo responder. Intenta de nuevo en un momento.",
+          content: limite
+            ? "Enviaste muchos mensajes seguidos. Espera un minuto y vuelve a preguntarme."
+            : "Ahora mismo no puedo responder. Intenta de nuevo en un momento.",
         },
       ]);
     } finally {

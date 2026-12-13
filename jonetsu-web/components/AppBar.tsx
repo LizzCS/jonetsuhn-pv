@@ -6,6 +6,7 @@ import logo from "@/assets/logo-jonetsu.png";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { useSesion } from "@/lib/session";
+import { useSincronizarSesion } from "@/lib/useSincronizarSesion";
 
 const links = [
   { href: "/servicios", label: "Servicios" },
@@ -20,6 +21,7 @@ export default function AppBar() {
   const pathname = usePathname();
   const sesion = useSesion();
   const [open, setOpen] = useState(false);
+  useSincronizarSesion();
 
   const activo = (href: string) =>
     pathname === href || pathname.startsWith(`${href}/`);

@@ -27,7 +27,7 @@ export class CreateProductoDto {
   @IsOptional()
   @Transform(recortar)
   @IsString({ message: 'descripcion debe ser texto' })
-  @MaxLength(500, { message: 'descripcion admite máximo 500 caracteres' })
+  @MaxLength(1000, { message: 'descripcion admite máximo 1000 caracteres' })
   descripcion?: string | null;
 
   @IsNumber(

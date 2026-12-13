@@ -30,10 +30,11 @@ import {
   retirarTicket,
   subirComprobante,
   soloFecha,
-  soloHora,
+  hora12,
   type TicketDetalleApi,
 } from "@/lib/api";
 import { formatFecha } from "@/lib/data";
+import { optimizarImagen } from "@/lib/imagen";
 
 // app/confirmacion-pedido/[id]/page.tsx  (id = id_ticket)
 
@@ -70,9 +71,6 @@ function mensajeCarga(e: unknown) {
 // Cuenta regresiva fija de 20 minutos (no depende de la hora del servidor)
 const RESERVA_SEG = 20 * 60;
 
-// Peso máximo de la foto del comprobante (ajústalo al límite del backend)
-const MAX_MB = 5;
-
 // Datos para hacer la transferencia (reemplázalos)
 const CUENTA = {
   banco: "[BANCO]",
@@ -102,6 +100,7 @@ function Pago() {
   const [segundos, setSegundos] = useState(RESERVA_SEG);
   const [archivo, setArchivo] = useState<File | null>(null);
   const [subiendo, setSubiendo] = useState(false);
+  const [procesando, setProcesando] = useState(false);
   const [errorSubida, setErrorSubida] = useState<string | null>(null);
 
   // Recarga silenciosa (sondeo cada 10 s): si falla, se mantiene lo que había
@@ -196,21 +195,26 @@ function Pago() {
     return () => URL.revokeObjectURL(preview);
   }, [preview]);
 
-  const elegirArchivo = (e: ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0] ?? null;
+  // Las fotos grandes del celular se reducen antes de subir (el API acepta
+  // hasta 5 MB). Se deja más resolución que en el menú para que el texto del
+  // comprobante siga legible.
+  const elegirArchivo = async (e: ChangeEvent<HTMLInputElement>) => {
+    const input = e.currentTarget;
+    const f = input.files?.[0] ?? null;
+    input.value = ""; // permite volver a elegir la misma foto
     setErrorSubida(null);
+    if (!f) return;
 
-    if (f && !f.type.startsWith("image/")) {
+    setProcesando(true);
+    try {
+      const r = await optimizarImagen(f, { ladoMax: 2000, calidad: 0.88 });
+      setArchivo(r.archivo);
+    } catch (err) {
       setArchivo(null);
-      setErrorSubida("El comprobante debe ser una foto (JPG, PNG o WEBP).");
-      return;
+      setErrorSubida((err as Error).message);
+    } finally {
+      setProcesando(false);
     }
-    if (f && f.size > MAX_MB * 1024 * 1024) {
-      setArchivo(null);
-      setErrorSubida(`La foto pesa más de ${MAX_MB} MB. Sube una más ligera.`);
-      return;
-    }
-    setArchivo(f);
   };
 
   const enviarComprobante = async () => {
@@ -315,7 +319,7 @@ function Pago() {
               <Typography sx={{ color: MUTED, mt: 1 }}>
                 {ticket.horario.evento.nombre} ·{" "}
                 {formatFecha(soloFecha(ticket.horario.evento.fecha))} ·{" "}
-                {soloHora(ticket.horario.hora)}
+                {hora12(ticket.horario.hora)}
               </Typography>
               <Button
                 component={Link}
@@ -574,7 +578,16 @@ function Pago() {
                       accept="image/*"
                       onChange={elegirArchivo}
                     />
-                    {preview ? (
+                    {procesando ? (
+                      <Box
+                        component="span"
+                        role="status"
+                        sx={{ display: "flex", alignItems: "center", gap: 1 }}
+                      >
+                        <CircularProgress size={18} sx={{ color: RED }} />
+                        Preparando la foto…
+                      </Box>
+                    ) : preview ? (
                       <Box
                         component="img"
                         src={preview}
@@ -589,7 +602,7 @@ function Pago() {
                   <Button
                     fullWidth
                     variant="contained"
-                    disabled={!archivo || subiendo}
+                    disabled={!archivo || subiendo || procesando}
                     onClick={enviarComprobante}
                     sx={{
                       mt: 4,
@@ -656,7 +669,7 @@ function Pago() {
                         "Fecha",
                         formatFecha(soloFecha(ticket.horario.evento.fecha)),
                       ],
-                      ["Horario", soloHora(ticket.horario.hora)],
+                      ["Horario", hora12(ticket.horario.hora)],
                       ["Código", ticket.codigo_acceso],
                     ].map(([k, v]) => (
                       <Box

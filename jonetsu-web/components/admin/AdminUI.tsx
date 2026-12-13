@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode, type TextareaHTMLAttributes } from "react";
+import { optimizarImagen, pesoLegible } from "@/lib/imagen";
 
 export const focus = "focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sun";
 export const boton = `rounded-full bg-ink px-5 py-2.5 text-sm font-medium text-paper transition hover:bg-ink/85 disabled:cursor-wait disabled:opacity-60 ${focus}`;
@@ -83,30 +84,50 @@ export function Area({ label, ...props }: { label: string } & TextareaHTMLAttrib
 }
 
 // Selector de foto con vista previa. "actual" es la imagen ya guardada.
-export function FotoInput({ onChange, actual }: { onChange: (archivo: File | null) => void; actual?: string | null }) {
+export function FotoInput({ onChange, actual, onOcupado }: {
+  onChange: (archivo: File | null) => void;
+  actual?: string | null;
+  onOcupado?: (ocupado: boolean) => void; // true mientras se reduce la foto
+}) {
   const [archivo, setArchivo] = useState<File | null>(null);
+  const [detalle, setDetalle] = useState("");
   const [vista, setVista] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [procesando, setProcesando] = useState(false);
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => () => { if (vista) URL.revokeObjectURL(vista); }, [vista]);
 
-  function elegir(f: File | null) {
-    // Se revisa al elegir, no al guardar: el archivo inválido no queda seleccionado
-    if (f && !/^image\/(jpeg|png|webp)$/.test(f.type)) {
-      setError(`«${f.name}» no es JPG, PNG ni WEBP. Elige otra imagen.`);
-      if (input.current) input.current.value = "";
-      return;
-    }
-    if (f && f.size > 5 * 1024 * 1024) {
-      setError(`«${f.name}» pesa ${(f.size / 1024 / 1024).toFixed(1)} MB; el máximo es 5 MB. Prueba con una foto más liviana.`);
-      if (input.current) input.current.value = "";
-      return;
-    }
+  function quitar() {
     setError("");
-    setArchivo(f);
-    setVista(f ? URL.createObjectURL(f) : null);
-    onChange(f);
+    setArchivo(null);
+    setDetalle("");
+    setVista(null);
+    onChange(null);
+    if (input.current) input.current.value = "";
+  }
+
+  async function elegir(f: File | null) {
+    if (!f) return quitar();
+    // Las fotos grandes se reducen aquí, así el admin no tiene que hacerlo a mano
+    setError("");
+    setProcesando(true);
+    onOcupado?.(true);
+    try {
+      const r = await optimizarImagen(f, { ladoMax: 1600, calidad: 0.85 });
+      setArchivo(r.archivo);
+      setDetalle(r.optimizada
+        ? `${f.name} · ${pesoLegible(r.bytesOriginal)} → ${pesoLegible(r.bytesFinal)} (reducida)`
+        : `${f.name} · ${pesoLegible(r.bytesFinal)}`);
+      setVista(URL.createObjectURL(r.archivo));
+      onChange(r.archivo);
+    } catch (e) {
+      setError(`«${f.name}»: ${e instanceof Error ? e.message : "no se pudo usar esta foto."}`);
+      if (input.current) input.current.value = "";
+    } finally {
+      setProcesando(false);
+      onOcupado?.(false);
+    }
   }
 
   const imagen = vista ?? actual ?? null;
@@ -119,14 +140,16 @@ export function FotoInput({ onChange, actual }: { onChange: (archivo: File | nul
         </div>
         <div className="grid min-w-0 gap-1">
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={`${botonBorde} px-4 py-2`} onClick={() => input.current?.click()}>{imagen ? "Cambiar foto" : "Elegir foto"}</button>
-            {archivo && <button type="button" className="px-2 text-sm text-ink/60 underline" onClick={() => { elegir(null); if (input.current) input.current.value = ""; }}>Quitar</button>}
+            <button type="button" className={`${botonBorde} px-4 py-2`} disabled={procesando} onClick={() => input.current?.click()}>{imagen ? "Cambiar foto" : "Elegir foto"}</button>
+            {archivo && !procesando && <button type="button" className="px-2 text-sm text-ink/60 underline" onClick={quitar}>Quitar</button>}
           </div>
-          {error
-            ? <p role="alert" className="text-xs font-normal text-sun">{error}</p>
-            : <p className="truncate text-xs font-normal text-ink/55">{archivo ? archivo.name : "JPG, PNG o WEBP · máximo 5 MB"}</p>}
+          {procesando
+            ? <p role="status" className="text-xs font-normal text-ink/70">Preparando la foto…</p>
+            : error
+              ? <p role="alert" className="text-xs font-normal text-sun">{error}</p>
+              : <p className="truncate text-xs font-normal text-ink/55">{archivo ? detalle : "JPG, PNG o WEBP · las fotos grandes se reducen solas"}</p>}
         </div>
-        <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" tabIndex={-1} aria-label="Fotografía" onChange={(e) => elegir(e.currentTarget.files?.[0] ?? null)} />
+        <input ref={input} type="file" accept="image/*" className="sr-only" tabIndex={-1} aria-label="Fotografía" onChange={(e) => elegir(e.currentTarget.files?.[0] ?? null)} />
       </div>
     </div>
   );

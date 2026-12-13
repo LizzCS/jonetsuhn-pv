@@ -25,6 +25,7 @@ export default function AdminMenu() {
   const [error, setError] = useState("");
   const [mensaje, setMensaje] = useState("");
   const [guardando, setGuardando] = useState(false);
+  const [procesandoFoto, setProcesandoFoto] = useState(false);
   const [cargando, setCargando] = useState(true);
   const [versionImagen, setVersionImagen] = useState(0);
   const [reinicioFoto, setReinicioFoto] = useState(0);
@@ -186,8 +187,8 @@ export default function AdminMenu() {
           </div>
 
           <Area label="Descripción" placeholder="Ingredientes o detalles que ayuden al cliente a elegir" value={form.descripcion} maxLength={500} onChange={(e) => setForm({ ...form, descripcion: e.target.value })} />
-          <FotoInput key={reinicioFoto} onChange={setImagen} actual={editando?.imagen_url ? `${imagenProducto(editando.id_producto)}?v=${versionImagen}` : null} />
-          <button disabled={guardando} className={`${boton} w-fit`}>{guardando ? "Guardando…" : editando ? "Guardar cambios" : "Agregar al menú"}</button>
+          <FotoInput key={reinicioFoto} onChange={setImagen} onOcupado={setProcesandoFoto} actual={editando?.imagen_url ? `${imagenProducto(editando.id_producto)}?v=${versionImagen}` : null} />
+          <button disabled={guardando || procesandoFoto} className={`${boton} w-fit`}>{procesandoFoto ? "Preparando foto…" : guardando ? "Guardando…" : editando ? "Guardar cambios" : "Agregar al menú"}</button>
         </form>
       )}
 

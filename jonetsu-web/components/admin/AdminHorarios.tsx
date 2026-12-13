@@ -7,7 +7,22 @@ import {
   asignarCupo, cambiarCupo, quitarCupo,
   type EventoAdmin, type HorarioAdmin, type CupoAdmin, type ProductoAdmin,
 } from "@/lib/admin-api";
+import { hora12 } from "@/lib/api";
+import { formatHora } from "@/lib/tickets";
 import { Aviso, boton, botonBorde, campo, Campo } from "./AdminUI";
+
+const HORAS = Array.from({ length: 12 }, (_, i) => String(i + 1));
+const MINUTOS = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, "0"));
+
+// Selectores de la hora: más grandes que un campo normal para que se lean
+// bien y se puedan tocar en el celular
+const selector = "h-12 rounded-xl border border-ink/20 bg-paper px-3 text-lg font-medium outline-none transition focus:border-ink focus:ring-2 focus:ring-mist/40";
+
+// 12 h → "HH:MM" de 24 h, que es lo que pide el API
+function a24(hora: string, minuto: string, periodo: "am" | "pm") {
+  const h = (Number(hora) % 12) + (periodo === "pm" ? 12 : 0);
+  return `${String(h).padStart(2, "0")}:${minuto}`;
+}
 
 export default function AdminHorarios({ evento }: { evento: EventoAdmin }) {
   const [horarios, setHorarios] = useState<HorarioAdmin[]>([]);
@@ -15,6 +30,8 @@ export default function AdminHorarios({ evento }: { evento: EventoAdmin }) {
   const [seleccion, setSeleccion] = useState("");
   const [cupos, setCupos] = useState<CupoAdmin[]>([]);
   const [hora, setHora] = useState("");
+  const [minuto, setMinuto] = useState("00");
+  const [periodo, setPeriodo] = useState<"am" | "pm">("pm");
   const [producto, setProducto] = useState("");
   const [cantidad, setCantidad] = useState(10);
   const [error, setError] = useState("");
@@ -60,7 +77,8 @@ export default function AdminHorarios({ evento }: { evento: EventoAdmin }) {
 
   async function agregarHora(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (await ejecutar(() => crearHorario(evento.id_evento, hora), "Horario agregado.")) setHora("");
+    const valor = a24(hora, minuto, periodo);
+    if (await ejecutar(() => crearHorario(evento.id_evento, valor), `Horario de las ${formatHora(valor)} agregado.`)) setHora("");
   }
 
   async function agregarProducto(e: FormEvent<HTMLFormElement>) {
@@ -69,6 +87,8 @@ export default function AdminHorarios({ evento }: { evento: EventoAdmin }) {
     if (await ejecutar(() => asignarCupo(seleccion, producto, cantidad), "Producto asignado al horario.")) setProducto("");
   }
 
+  const horaSeleccionada = horarios.find((h) => h.id_horario === seleccion)?.hora;
+
   return (
     <div className="grid gap-6">
       {error && <Aviso>{error}</Aviso>}
@@ -76,7 +96,23 @@ export default function AdminHorarios({ evento }: { evento: EventoAdmin }) {
       <div className="grid gap-3">
         <h4 className="font-medium"><span className="mr-2 inline-grid h-6 w-6 place-items-center rounded-full bg-ink text-xs text-paper">1</span>Horarios de atención</h4>
         <form onSubmit={agregarHora} className="flex flex-wrap items-end gap-3">
-          <Campo label="Hora (24 h)" type="time" required value={hora} onChange={(e) => setHora(e.target.value)} />
+          <fieldset className="grid gap-2 text-sm font-medium">
+            <legend className="mb-2">Hora</legend>
+            <div className="flex flex-wrap items-center gap-2">
+              <select aria-label="Hora" className={`${selector} w-24`} required value={hora} onChange={(e) => setHora(e.target.value)}>
+                <option value="">--</option>
+                {HORAS.map((h) => <option key={h} value={h}>{h}</option>)}
+              </select>
+              <span className="self-center text-lg" aria-hidden="true">:</span>
+              <select aria-label="Minutos" className={`${selector} w-24`} value={minuto} onChange={(e) => setMinuto(e.target.value)}>
+                {MINUTOS.map((m) => <option key={m} value={m}>{m}</option>)}
+              </select>
+              <select aria-label="a. m. o p. m." className={`${selector} w-32`} value={periodo} onChange={(e) => setPeriodo(e.target.value as "am" | "pm")}>
+                <option value="am">a. m.</option>
+                <option value="pm">p. m.</option>
+              </select>
+            </div>
+          </fieldset>
           <button type="submit" className={boton} disabled={trabajando}>+ Agregar horario</button>
         </form>
         {horarios.length > 0 && (
@@ -87,14 +123,14 @@ export default function AdminHorarios({ evento }: { evento: EventoAdmin }) {
                 <li key={h.id_horario} className={`flex items-center gap-1 rounded-2xl border p-1.5 ${activo ? "border-ink bg-paper shadow-sm" : "border-ink/15 bg-paper"}`}>
                   <button type="button" aria-pressed={activo} title="Ver los platos de este horario"
                     className={`rounded-xl px-3 py-1.5 text-base font-medium ${activo ? "bg-ink text-paper" : "hover:bg-mist/20"}`}
-                    onClick={() => setSeleccion(h.id_horario)}>{h.hora.slice(11, 16)}</button>
+                    onClick={() => setSeleccion(h.id_horario)}>{hora12(h.hora)}</button>
                   <button type="button" disabled={trabajando} title={h.abierto ? "Clic para cerrar: los clientes no podrán reservar" : "Clic para abrir a reservas"}
                     className={`rounded-full px-2.5 py-1 text-xs font-medium ${h.abierto ? "bg-emerald-100 text-emerald-800" : "bg-ink/10 text-ink/60"}`}
-                    onClick={() => ejecutar(() => actualizarHorario(h.id_horario, { abierto: !h.abierto }), h.abierto ? `Horario ${h.hora.slice(11, 16)} cerrado a reservas.` : `Horario ${h.hora.slice(11, 16)} abierto a reservas.`)}>
+                    onClick={() => ejecutar(() => actualizarHorario(h.id_horario, { abierto: !h.abierto }), h.abierto ? `Horario ${hora12(h.hora)} cerrado a reservas.` : `Horario ${hora12(h.hora)} abierto a reservas.`)}>
                     {h.abierto ? "● Abierto" : "○ Cerrado"}
                   </button>
-                  <button type="button" aria-label={`Eliminar horario ${h.hora.slice(11, 16)}`} title="Eliminar horario" className="rounded-full px-2 text-lg leading-none text-ink/40 hover:text-sun" disabled={trabajando}
-                    onClick={() => { if (window.confirm(`¿Eliminar el horario de las ${h.hora.slice(11, 16)}?`)) void ejecutar(() => eliminarHorario(h.id_horario), "Horario eliminado."); }}>×</button>
+                  <button type="button" aria-label={`Eliminar horario ${hora12(h.hora)}`} title="Eliminar horario" className="rounded-full px-2 text-lg leading-none text-ink/40 hover:text-sun" disabled={trabajando}
+                    onClick={() => { if (window.confirm(`¿Eliminar el horario de las ${hora12(h.hora)}?`)) void ejecutar(() => eliminarHorario(h.id_horario), "Horario eliminado."); }}>×</button>
                 </li>
               );
             })}
@@ -103,7 +139,7 @@ export default function AdminHorarios({ evento }: { evento: EventoAdmin }) {
       </div>
       {seleccion ? (
         <div className="grid gap-4 border-t border-ink/10 pt-5">
-          <h4 className="font-medium"><span className="mr-2 inline-grid h-6 w-6 place-items-center rounded-full bg-ink text-xs text-paper">2</span>Platos y cupos a las {horarios.find((h) => h.id_horario === seleccion)?.hora.slice(11, 16)}</h4>
+          <h4 className="font-medium"><span className="mr-2 inline-grid h-6 w-6 place-items-center rounded-full bg-ink text-xs text-paper">2</span>Platos y cupos a las {horaSeleccionada ? hora12(horaSeleccionada) : ""}</h4>
           <form onSubmit={agregarProducto} className="flex flex-wrap items-end gap-3">
             <label className="grid min-w-48 flex-1 gap-2 text-sm font-medium">Plato
               <select className={campo} required value={producto} onChange={(e) => setProducto(e.target.value)}>

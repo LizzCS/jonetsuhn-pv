@@ -21,7 +21,7 @@ import {
   crearTicket,
   getEvento,
   getPlatos,
-  soloHora,
+  hora12,
   type EventoApi,
   type HorarioApi,
 } from "@/lib/api";
@@ -237,7 +237,7 @@ function Pedidos() {
                 Platos disponibles
               </Typography>
               <Typography sx={{ color: MUTED, mb: 6 }}>
-                {evento.nombre} · {soloHora(horario.hora)}. Elige los platos y
+                {evento.nombre} · {hora12(horario.hora)}. Elige los platos y
                 bebidas disponibles.
               </Typography>
 

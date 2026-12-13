@@ -29,6 +29,7 @@ export default function AdminServicios() {
   const [error, setError] = useState("");
   const [cargando, setCargando] = useState(true);
   const [guardando, setGuardando] = useState(false);
+  const [procesandoFoto, setProcesandoFoto] = useState(false);
   const [versionImagen, setVersionImagen] = useState(0);
   const [reinicioFoto, setReinicioFoto] = useState(0);
   const primerCampo = useRef<HTMLInputElement>(null);
@@ -157,8 +158,8 @@ export default function AdminServicios() {
             <Campo label="Fecha" type="date" value={form.fecha} required min={editando ? undefined : hoy()} onChange={(e) => setForm({ ...form, fecha: e.target.value })} ayuda={form.fecha ? fechaLarga(form.fecha) : "Día en que se atiende."} />
           </div>
           <Area label="Descripción" placeholder="Ej.: Servicio en el local de Col. Palmira" value={form.descripcion} maxLength={1000} onChange={(e) => setForm({ ...form, descripcion: e.target.value })} />
-          <FotoInput key={reinicioFoto} onChange={setImagen} actual={editando?.imagen_url ? `${imagenEvento(editando.id_evento)}?v=${versionImagen}` : null} />
-          <button className={`${boton} w-fit`} disabled={guardando}>{guardando ? "Guardando…" : editando ? "Guardar cambios" : "Crear servicio"}</button>
+          <FotoInput key={reinicioFoto} onChange={setImagen} onOcupado={setProcesandoFoto} actual={editando?.imagen_url ? `${imagenEvento(editando.id_evento)}?v=${versionImagen}` : null} />
+          <button className={`${boton} w-fit`} disabled={guardando || procesandoFoto}>{procesandoFoto ? "Preparando foto…" : guardando ? "Guardando…" : editando ? "Guardar cambios" : "Crear servicio"}</button>
         </form>
       )}
 

@@ -3,7 +3,7 @@
 
 import type { Plato, Servicio } from "./data";
 import type { Sesion } from "./session";
-import type { EstadoTicket, TicketResumen } from "./tickets";
+import { formatHora, type EstadoTicket, type TicketResumen } from "./tickets";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000";
 
@@ -35,11 +35,22 @@ export async function apiFetch<T>(
     headers.set("Content-Type", "application/json");
   }
 
-  const response = await fetch(`${API_URL}${endpoint}`, {
-    ...options,
-    credentials: "include",
-    headers,
-  });
+  // Si el API está apagado o reiniciándose, fetch falla sin respuesta
+  // ("Failed to fetch"): se cambia por un mensaje que se entienda.
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}${endpoint}`, {
+      ...options,
+      credentials: "include",
+      headers,
+    });
+  } catch (e) {
+    if (e instanceof DOMException && e.name === "AbortError") throw e;
+    throw new ApiError(
+      0,
+      "No se pudo conectar con el servidor. Revisa tu conexión e intenta de nuevo en un momento.",
+    );
+  }
 
   if (!response.ok) {
     let message = "Error en la solicitud";
@@ -112,6 +123,8 @@ export const imagenProducto = (id_producto: string) =>
 
 export const soloFecha = (iso: string) => iso.slice(0, 10);
 export const soloHora = (iso: string) => iso.slice(11, 16);
+// Hora para mostrar, en formato de 12 horas: "1970-01-01T19:30:00Z" → "7:30 pm"
+export const hora12 = (iso: string) => formatHora(soloHora(iso));
 
 function aServicio(e: EventoApi): Servicio {
   return {

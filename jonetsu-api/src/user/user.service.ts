@@ -13,6 +13,7 @@ import { ticketsPendientes } from '../common/cupos.js';
 import { esErrorPrisma } from '../common/prisma-utils.js';
 import { CreateUserDto } from './dto/create-user.dto.js';
 import { UpdateUserDto } from './dto/update-user.dto.js';
+import type { rol_user } from '../generated/prisma/enums.js';
 
 const BCRYPT_RONDAS = 10;
 
@@ -231,6 +232,41 @@ export class UserService {
 
   // DELETE - Desactivar la cuenta (se conserva su historial de pedidos).
   // Ya no puede entrar con código ni contraseña; solo un admin la reactiva.
+  // ROL - Solo un admin. Nadie se quita el rol a sí mismo y siempre
+  // queda al menos un admin activo. El permiso se revisa en la BD en cada
+  // petición (RolesGuard), así que quitarlo vale de inmediato; quien
+  // recibe el rol lo usa desde su próximo inicio de sesión.
+  async cambiarRol(id: string, rol: rol_user, id_admin: string) {
+    if (id === id_admin) {
+      throw new ConflictException('No puedes cambiar tu propio rol');
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const usuario = await tx.user.findFirst({
+        where: { id_user: id, activo: true },
+        select: { rol: true },
+      });
+      if (!usuario) {
+        throw new NotFoundException('Usuario no encontrado');
+      }
+
+      if (usuario.rol === 'admin' && rol !== 'admin') {
+        const otros = await tx.user.count({
+          where: { rol: 'admin', activo: true, id_user: { not: id } },
+        });
+        if (otros === 0) {
+          throw new ConflictException('Debe quedar al menos un administrador');
+        }
+      }
+
+      return tx.user.update({
+        where: { id_user: id },
+        data: { rol },
+        select: camposPublicos,
+      });
+    });
+  }
+
   async remove(id: string) {
     await this.findOne(id);
 

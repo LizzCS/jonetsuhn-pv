@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import {
   Box,
   Button,
@@ -30,7 +31,14 @@ const SUGERENCIAS = [
   "¿Dónde están ubicados?",
 ];
 
+// En el panel de administración no se muestra: tapaba los botones de
+// la pantalla En vivo en la tablet
 export default function ChatWidget() {
+  const enPanel = usePathname().startsWith("/admin");
+  return enPanel ? null : <Chat />;
+}
+
+function Chat() {
   const [abierto, setAbierto] = useState(false);
   const [mensajes, setMensajes] = useState<Mensaje[]>([]);
   const [texto, setTexto] = useState("");

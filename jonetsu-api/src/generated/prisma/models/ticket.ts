@@ -42,6 +42,7 @@ export type TicketMinAggregateOutputType = {
   estado: $Enums.estado_ticket | null
   expira_en: Date | null
   asistio: boolean | null
+  llego_en: Date | null
   notas: string | null
   total: runtime.Decimal | null
   created_at: Date | null
@@ -56,6 +57,7 @@ export type TicketMaxAggregateOutputType = {
   estado: $Enums.estado_ticket | null
   expira_en: Date | null
   asistio: boolean | null
+  llego_en: Date | null
   notas: string | null
   total: runtime.Decimal | null
   created_at: Date | null
@@ -70,6 +72,7 @@ export type TicketCountAggregateOutputType = {
   estado: number
   expira_en: number
   asistio: number
+  llego_en: number
   notas: number
   total: number
   created_at: number
@@ -94,6 +97,7 @@ export type TicketMinAggregateInputType = {
   estado?: true
   expira_en?: true
   asistio?: true
+  llego_en?: true
   notas?: true
   total?: true
   created_at?: true
@@ -108,6 +112,7 @@ export type TicketMaxAggregateInputType = {
   estado?: true
   expira_en?: true
   asistio?: true
+  llego_en?: true
   notas?: true
   total?: true
   created_at?: true
@@ -122,6 +127,7 @@ export type TicketCountAggregateInputType = {
   estado?: true
   expira_en?: true
   asistio?: true
+  llego_en?: true
   notas?: true
   total?: true
   created_at?: true
@@ -223,6 +229,7 @@ export type TicketGroupByOutputType = {
   estado: $Enums.estado_ticket
   expira_en: Date
   asistio: boolean | null
+  llego_en: Date | null
   notas: string | null
   total: runtime.Decimal
   created_at: Date
@@ -260,6 +267,7 @@ export type ticketWhereInput = {
   estado?: Prisma.Enumestado_ticketFilter<"ticket"> | $Enums.estado_ticket
   expira_en?: Prisma.DateTimeFilter<"ticket"> | Date | string
   asistio?: Prisma.BoolNullableFilter<"ticket"> | boolean | null
+  llego_en?: Prisma.DateTimeNullableFilter<"ticket"> | Date | string | null
   notas?: Prisma.StringNullableFilter<"ticket"> | string | null
   total?: Prisma.DecimalFilter<"ticket"> | runtime.Decimal | runtime.DecimalJsLike | number | string
   created_at?: Prisma.DateTimeFilter<"ticket"> | Date | string
@@ -278,6 +286,7 @@ export type ticketOrderByWithRelationInput = {
   estado?: Prisma.SortOrder
   expira_en?: Prisma.SortOrder
   asistio?: Prisma.SortOrderInput | Prisma.SortOrder
+  llego_en?: Prisma.SortOrderInput | Prisma.SortOrder
   notas?: Prisma.SortOrderInput | Prisma.SortOrder
   total?: Prisma.SortOrder
   created_at?: Prisma.SortOrder
@@ -299,6 +308,7 @@ export type ticketWhereUniqueInput = Prisma.AtLeast<{
   estado?: Prisma.Enumestado_ticketFilter<"ticket"> | $Enums.estado_ticket
   expira_en?: Prisma.DateTimeFilter<"ticket"> | Date | string
   asistio?: Prisma.BoolNullableFilter<"ticket"> | boolean | null
+  llego_en?: Prisma.DateTimeNullableFilter<"ticket"> | Date | string | null
   notas?: Prisma.StringNullableFilter<"ticket"> | string | null
   total?: Prisma.DecimalFilter<"ticket"> | runtime.Decimal | runtime.DecimalJsLike | number | string
   created_at?: Prisma.DateTimeFilter<"ticket"> | Date | string
@@ -317,6 +327,7 @@ export type ticketOrderByWithAggregationInput = {
   estado?: Prisma.SortOrder
   expira_en?: Prisma.SortOrder
   asistio?: Prisma.SortOrderInput | Prisma.SortOrder
+  llego_en?: Prisma.SortOrderInput | Prisma.SortOrder
   notas?: Prisma.SortOrderInput | Prisma.SortOrder
   total?: Prisma.SortOrder
   created_at?: Prisma.SortOrder
@@ -339,6 +350,7 @@ export type ticketScalarWhereWithAggregatesInput = {
   estado?: Prisma.Enumestado_ticketWithAggregatesFilter<"ticket"> | $Enums.estado_ticket
   expira_en?: Prisma.DateTimeWithAggregatesFilter<"ticket"> | Date | string
   asistio?: Prisma.BoolNullableWithAggregatesFilter<"ticket"> | boolean | null
+  llego_en?: Prisma.DateTimeNullableWithAggregatesFilter<"ticket"> | Date | string | null
   notas?: Prisma.StringNullableWithAggregatesFilter<"ticket"> | string | null
   total?: Prisma.DecimalWithAggregatesFilter<"ticket"> | runtime.Decimal | runtime.DecimalJsLike | number | string
   created_at?: Prisma.DateTimeWithAggregatesFilter<"ticket"> | Date | string
@@ -351,6 +363,7 @@ export type ticketCreateInput = {
   estado?: $Enums.estado_ticket
   expira_en: Date | string
   asistio?: boolean | null
+  llego_en?: Date | string | null
   notas?: string | null
   total?: runtime.Decimal | runtime.DecimalJsLike | number | string
   created_at?: Date | string
@@ -369,6 +382,7 @@ export type ticketUncheckedCreateInput = {
   estado?: $Enums.estado_ticket
   expira_en: Date | string
   asistio?: boolean | null
+  llego_en?: Date | string | null
   notas?: string | null
   total?: runtime.Decimal | runtime.DecimalJsLike | number | string
   created_at?: Date | string
@@ -383,6 +397,7 @@ export type ticketUpdateInput = {
   estado?: Prisma.Enumestado_ticketFieldUpdateOperationsInput | $Enums.estado_ticket
   expira_en?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   asistio?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
+  llego_en?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   notas?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   total?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   created_at?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -401,6 +416,7 @@ export type ticketUncheckedUpdateInput = {
   estado?: Prisma.Enumestado_ticketFieldUpdateOperationsInput | $Enums.estado_ticket
   expira_en?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   asistio?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
+  llego_en?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   notas?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   total?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   created_at?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -417,6 +433,7 @@ export type ticketCreateManyInput = {
   estado?: $Enums.estado_ticket
   expira_en: Date | string
   asistio?: boolean | null
+  llego_en?: Date | string | null
   notas?: string | null
   total?: runtime.Decimal | runtime.DecimalJsLike | number | string
   created_at?: Date | string
@@ -429,6 +446,7 @@ export type ticketUpdateManyMutationInput = {
   estado?: Prisma.Enumestado_ticketFieldUpdateOperationsInput | $Enums.estado_ticket
   expira_en?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   asistio?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
+  llego_en?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   notas?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   total?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   created_at?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -443,6 +461,7 @@ export type ticketUncheckedUpdateManyInput = {
   estado?: Prisma.Enumestado_ticketFieldUpdateOperationsInput | $Enums.estado_ticket
   expira_en?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   asistio?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
+  llego_en?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   notas?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   total?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   created_at?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -467,6 +486,7 @@ export type ticketCountOrderByAggregateInput = {
   estado?: Prisma.SortOrder
   expira_en?: Prisma.SortOrder
   asistio?: Prisma.SortOrder
+  llego_en?: Prisma.SortOrder
   notas?: Prisma.SortOrder
   total?: Prisma.SortOrder
   created_at?: Prisma.SortOrder
@@ -485,6 +505,7 @@ export type ticketMaxOrderByAggregateInput = {
   estado?: Prisma.SortOrder
   expira_en?: Prisma.SortOrder
   asistio?: Prisma.SortOrder
+  llego_en?: Prisma.SortOrder
   notas?: Prisma.SortOrder
   total?: Prisma.SortOrder
   created_at?: Prisma.SortOrder
@@ -499,6 +520,7 @@ export type ticketMinOrderByAggregateInput = {
   estado?: Prisma.SortOrder
   expira_en?: Prisma.SortOrder
   asistio?: Prisma.SortOrder
+  llego_en?: Prisma.SortOrder
   notas?: Prisma.SortOrder
   total?: Prisma.SortOrder
   created_at?: Prisma.SortOrder
@@ -606,6 +628,10 @@ export type NullableBoolFieldUpdateOperationsInput = {
   set?: boolean | null
 }
 
+export type NullableDateTimeFieldUpdateOperationsInput = {
+  set?: Date | string | null
+}
+
 export type ticketCreateNestedOneWithoutItemsInput = {
   create?: Prisma.XOR<Prisma.ticketCreateWithoutItemsInput, Prisma.ticketUncheckedCreateWithoutItemsInput>
   connectOrCreate?: Prisma.ticketCreateOrConnectWithoutItemsInput
@@ -640,6 +666,7 @@ export type ticketCreateWithoutUserInput = {
   estado?: $Enums.estado_ticket
   expira_en: Date | string
   asistio?: boolean | null
+  llego_en?: Date | string | null
   notas?: string | null
   total?: runtime.Decimal | runtime.DecimalJsLike | number | string
   created_at?: Date | string
@@ -656,6 +683,7 @@ export type ticketUncheckedCreateWithoutUserInput = {
   estado?: $Enums.estado_ticket
   expira_en: Date | string
   asistio?: boolean | null
+  llego_en?: Date | string | null
   notas?: string | null
   total?: runtime.Decimal | runtime.DecimalJsLike | number | string
   created_at?: Date | string
@@ -701,6 +729,7 @@ export type ticketScalarWhereInput = {
   estado?: Prisma.Enumestado_ticketFilter<"ticket"> | $Enums.estado_ticket
   expira_en?: Prisma.DateTimeFilter<"ticket"> | Date | string
   asistio?: Prisma.BoolNullableFilter<"ticket"> | boolean | null
+  llego_en?: Prisma.DateTimeNullableFilter<"ticket"> | Date | string | null
   notas?: Prisma.StringNullableFilter<"ticket"> | string | null
   total?: Prisma.DecimalFilter<"ticket"> | runtime.Decimal | runtime.DecimalJsLike | number | string
   created_at?: Prisma.DateTimeFilter<"ticket"> | Date | string
@@ -713,6 +742,7 @@ export type ticketCreateWithoutHorarioInput = {
   estado?: $Enums.estado_ticket
   expira_en: Date | string
   asistio?: boolean | null
+  llego_en?: Date | string | null
   notas?: string | null
   total?: runtime.Decimal | runtime.DecimalJsLike | number | string
   created_at?: Date | string
@@ -729,6 +759,7 @@ export type ticketUncheckedCreateWithoutHorarioInput = {
   estado?: $Enums.estado_ticket
   expira_en: Date | string
   asistio?: boolean | null
+  llego_en?: Date | string | null
   notas?: string | null
   total?: runtime.Decimal | runtime.DecimalJsLike | number | string
   created_at?: Date | string
@@ -769,6 +800,7 @@ export type ticketCreateWithoutItemsInput = {
   estado?: $Enums.estado_ticket
   expira_en: Date | string
   asistio?: boolean | null
+  llego_en?: Date | string | null
   notas?: string | null
   total?: runtime.Decimal | runtime.DecimalJsLike | number | string
   created_at?: Date | string
@@ -786,6 +818,7 @@ export type ticketUncheckedCreateWithoutItemsInput = {
   estado?: $Enums.estado_ticket
   expira_en: Date | string
   asistio?: boolean | null
+  llego_en?: Date | string | null
   notas?: string | null
   total?: runtime.Decimal | runtime.DecimalJsLike | number | string
   created_at?: Date | string
@@ -815,6 +848,7 @@ export type ticketUpdateWithoutItemsInput = {
   estado?: Prisma.Enumestado_ticketFieldUpdateOperationsInput | $Enums.estado_ticket
   expira_en?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   asistio?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
+  llego_en?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   notas?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   total?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   created_at?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -832,6 +866,7 @@ export type ticketUncheckedUpdateWithoutItemsInput = {
   estado?: Prisma.Enumestado_ticketFieldUpdateOperationsInput | $Enums.estado_ticket
   expira_en?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   asistio?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
+  llego_en?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   notas?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   total?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   created_at?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -845,6 +880,7 @@ export type ticketCreateWithoutPagosInput = {
   estado?: $Enums.estado_ticket
   expira_en: Date | string
   asistio?: boolean | null
+  llego_en?: Date | string | null
   notas?: string | null
   total?: runtime.Decimal | runtime.DecimalJsLike | number | string
   created_at?: Date | string
@@ -862,6 +898,7 @@ export type ticketUncheckedCreateWithoutPagosInput = {
   estado?: $Enums.estado_ticket
   expira_en: Date | string
   asistio?: boolean | null
+  llego_en?: Date | string | null
   notas?: string | null
   total?: runtime.Decimal | runtime.DecimalJsLike | number | string
   created_at?: Date | string
@@ -891,6 +928,7 @@ export type ticketUpdateWithoutPagosInput = {
   estado?: Prisma.Enumestado_ticketFieldUpdateOperationsInput | $Enums.estado_ticket
   expira_en?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   asistio?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
+  llego_en?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   notas?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   total?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   created_at?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -908,6 +946,7 @@ export type ticketUncheckedUpdateWithoutPagosInput = {
   estado?: Prisma.Enumestado_ticketFieldUpdateOperationsInput | $Enums.estado_ticket
   expira_en?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   asistio?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
+  llego_en?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   notas?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   total?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   created_at?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -922,6 +961,7 @@ export type ticketCreateManyUserInput = {
   estado?: $Enums.estado_ticket
   expira_en: Date | string
   asistio?: boolean | null
+  llego_en?: Date | string | null
   notas?: string | null
   total?: runtime.Decimal | runtime.DecimalJsLike | number | string
   created_at?: Date | string
@@ -934,6 +974,7 @@ export type ticketUpdateWithoutUserInput = {
   estado?: Prisma.Enumestado_ticketFieldUpdateOperationsInput | $Enums.estado_ticket
   expira_en?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   asistio?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
+  llego_en?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   notas?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   total?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   created_at?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -950,6 +991,7 @@ export type ticketUncheckedUpdateWithoutUserInput = {
   estado?: Prisma.Enumestado_ticketFieldUpdateOperationsInput | $Enums.estado_ticket
   expira_en?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   asistio?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
+  llego_en?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   notas?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   total?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   created_at?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -965,6 +1007,7 @@ export type ticketUncheckedUpdateManyWithoutUserInput = {
   estado?: Prisma.Enumestado_ticketFieldUpdateOperationsInput | $Enums.estado_ticket
   expira_en?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   asistio?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
+  llego_en?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   notas?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   total?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   created_at?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -978,6 +1021,7 @@ export type ticketCreateManyHorarioInput = {
   estado?: $Enums.estado_ticket
   expira_en: Date | string
   asistio?: boolean | null
+  llego_en?: Date | string | null
   notas?: string | null
   total?: runtime.Decimal | runtime.DecimalJsLike | number | string
   created_at?: Date | string
@@ -990,6 +1034,7 @@ export type ticketUpdateWithoutHorarioInput = {
   estado?: Prisma.Enumestado_ticketFieldUpdateOperationsInput | $Enums.estado_ticket
   expira_en?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   asistio?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
+  llego_en?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   notas?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   total?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   created_at?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1006,6 +1051,7 @@ export type ticketUncheckedUpdateWithoutHorarioInput = {
   estado?: Prisma.Enumestado_ticketFieldUpdateOperationsInput | $Enums.estado_ticket
   expira_en?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   asistio?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
+  llego_en?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   notas?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   total?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   created_at?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1021,6 +1067,7 @@ export type ticketUncheckedUpdateManyWithoutHorarioInput = {
   estado?: Prisma.Enumestado_ticketFieldUpdateOperationsInput | $Enums.estado_ticket
   expira_en?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   asistio?: Prisma.NullableBoolFieldUpdateOperationsInput | boolean | null
+  llego_en?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   notas?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   total?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   created_at?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1075,6 +1122,7 @@ export type ticketSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs =
   estado?: boolean
   expira_en?: boolean
   asistio?: boolean
+  llego_en?: boolean
   notas?: boolean
   total?: boolean
   created_at?: boolean
@@ -1094,6 +1142,7 @@ export type ticketSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extens
   estado?: boolean
   expira_en?: boolean
   asistio?: boolean
+  llego_en?: boolean
   notas?: boolean
   total?: boolean
   created_at?: boolean
@@ -1110,6 +1159,7 @@ export type ticketSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extens
   estado?: boolean
   expira_en?: boolean
   asistio?: boolean
+  llego_en?: boolean
   notas?: boolean
   total?: boolean
   created_at?: boolean
@@ -1126,13 +1176,14 @@ export type ticketSelectScalar = {
   estado?: boolean
   expira_en?: boolean
   asistio?: boolean
+  llego_en?: boolean
   notas?: boolean
   total?: boolean
   created_at?: boolean
   activo?: boolean
 }
 
-export type ticketOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id_ticket" | "id_user" | "id_horario" | "codigo_acceso" | "estado" | "expira_en" | "asistio" | "notas" | "total" | "created_at" | "activo", ExtArgs["result"]["ticket"]>
+export type ticketOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id_ticket" | "id_user" | "id_horario" | "codigo_acceso" | "estado" | "expira_en" | "asistio" | "llego_en" | "notas" | "total" | "created_at" | "activo", ExtArgs["result"]["ticket"]>
 export type ticketInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   user?: boolean | Prisma.userDefaultArgs<ExtArgs>
   horario?: boolean | Prisma.horarioDefaultArgs<ExtArgs>
@@ -1165,6 +1216,7 @@ export type $ticketPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs
     estado: $Enums.estado_ticket
     expira_en: Date
     asistio: boolean | null
+    llego_en: Date | null
     notas: string | null
     total: runtime.Decimal
     created_at: Date
@@ -1603,6 +1655,7 @@ export interface ticketFieldRefs {
   readonly estado: Prisma.FieldRef<"ticket", 'estado_ticket'>
   readonly expira_en: Prisma.FieldRef<"ticket", 'DateTime'>
   readonly asistio: Prisma.FieldRef<"ticket", 'Boolean'>
+  readonly llego_en: Prisma.FieldRef<"ticket", 'DateTime'>
   readonly notas: Prisma.FieldRef<"ticket", 'String'>
   readonly total: Prisma.FieldRef<"ticket", 'Decimal'>
   readonly created_at: Prisma.FieldRef<"ticket", 'DateTime'>

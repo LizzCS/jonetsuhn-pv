@@ -39,7 +39,10 @@ export default function RootLayout({
           {children}
 
           <Footer />
-          <ChatWidget />
+          {/* Lee la ruta para no mostrarse en el panel */}
+          <Suspense fallback={null}>
+            <ChatWidget />
+          </Suspense>
         </AppRouterCacheProvider>
       </body>
     </html>

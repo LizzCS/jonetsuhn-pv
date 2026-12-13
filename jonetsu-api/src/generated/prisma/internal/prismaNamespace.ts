@@ -1283,6 +1283,7 @@ export const TicketScalarFieldEnum = {
   estado: 'estado',
   expira_en: 'expira_en',
   asistio: 'asistio',
+  llego_en: 'llego_en',
   notas: 'notas',
   total: 'total',
   created_at: 'created_at',
@@ -1298,6 +1299,7 @@ export const Ticket_itemScalarFieldEnum = {
   id_producto: 'id_producto',
   cantidad: 'cantidad',
   precio_unitario: 'precio_unitario',
+  servidos: 'servidos',
   activo: 'activo'
 } as const
 

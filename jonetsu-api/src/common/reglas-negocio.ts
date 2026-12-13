@@ -11,6 +11,16 @@ export const MINUTOS_REINTENTO_PAGO = 20;
 // Cada cuánto se marcan como canceladas las reservas vencidas
 export const SEGUNDOS_REVISION_VENCIDOS = 60;
 
+// Horarios que se crean solos con cada servicio nuevo: bloques de 30
+// minutos: llegadas de 6:00 a 8:00 pm (el admin puede quitar o agregar)
+export const HORARIOS_POR_DEFECTO = [
+  '18:00',
+  '18:30',
+  '19:00',
+  '19:30',
+  '20:00',
+];
+
 // Zona horaria del negocio, para saber si un horario ya pasó
 export const ZONA_HORARIA = 'America/Tegucigalpa';
 

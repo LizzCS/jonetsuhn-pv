@@ -13,8 +13,10 @@ import {
   ahoraLocal,
   fechaADate,
   fechaHoraEvento,
+  horaADate,
   hoyLocal,
 } from '../common/fechas.js';
+import { HORARIOS_POR_DEFECTO } from '../common/reglas-negocio.js';
 import { CreateEventoDto } from './dto/create-evento.dto.js';
 import { FiltroEventosDto } from './dto/filtro-eventos.dto.js';
 import { UpdateEventoDto } from './dto/update-evento.dto.js';
@@ -68,7 +70,10 @@ export class EventoService {
           id_horario: horario.id_horario,
           hora: horario.hora,
           abierto: horario.abierto,
-          productos: await disponibilidadHorario(this.prisma, horario.id_horario),
+          productos: await disponibilidadHorario(
+            this.prisma,
+            horario.id_horario,
+          ),
         })),
       ),
     };
@@ -93,11 +98,17 @@ export class EventoService {
   async create(dto: CreateEventoDto) {
     this.validarFechaFutura(dto.fecha);
 
+    // Se crea junto con sus horarios por defecto, todo o nada
     return this.prisma.evento.create({
       data: {
         nombre: dto.nombre,
         descripcion: dto.descripcion,
         fecha: fechaADate(dto.fecha),
+        horarios: {
+          create: HORARIOS_POR_DEFECTO.map((hora) => ({
+            hora: horaADate(hora),
+          })),
+        },
       },
     });
   }

@@ -4,10 +4,10 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   crearHorario, actualizarHorario, eliminarHorario,
   obtenerHorarios, obtenerProductos, obtenerCupos,
-  asignarCupo, cambiarCupo, quitarCupo,
+  asignarCupo, cambiarCupo, quitarCupo, imagenProducto,
   type EventoAdmin, type HorarioAdmin, type CupoAdmin, type ProductoAdmin,
 } from "@/lib/admin-api";
-import { hora12 } from "@/lib/api";
+import { ApiError, hora12 } from "@/lib/api";
 import { formatHora } from "@/lib/tickets";
 import { Aviso, boton, botonBorde, campo, Campo } from "./AdminUI";
 
@@ -24,6 +24,14 @@ function a24(hora: string, minuto: string, periodo: "am" | "pm") {
   return `${String(h).padStart(2, "0")}:${minuto}`;
 }
 
+// Foto chiquita del plato para reconocerlo de un vistazo
+function Miniatura({ producto, nombre }: { producto?: ProductoAdmin; nombre: string }) {
+  return (
+    <span role="img" aria-label={nombre} className="size-12 shrink-0 rounded-lg bg-mist/20 bg-cover bg-center"
+      style={producto?.imagen_url ? { backgroundImage: `url('${imagenProducto(producto.id_producto)}')` } : undefined} />
+  );
+}
+
 export default function AdminHorarios({ evento }: { evento: EventoAdmin }) {
   const [horarios, setHorarios] = useState<HorarioAdmin[]>([]);
   const [productos, setProductos] = useState<ProductoAdmin[]>([]);
@@ -34,6 +42,8 @@ export default function AdminHorarios({ evento }: { evento: EventoAdmin }) {
   const [periodo, setPeriodo] = useState<"am" | "pm">("pm");
   const [producto, setProducto] = useState("");
   const [cantidad, setCantidad] = useState(10);
+  // Asignar el plato en todos los horarios del servicio de una vez
+  const [enTodos, setEnTodos] = useState(true);
   const [error, setError] = useState("");
   const [mensaje, setMensaje] = useState("");
   const [trabajando, setTrabajando] = useState(false);
@@ -84,7 +94,24 @@ export default function AdminHorarios({ evento }: { evento: EventoAdmin }) {
   async function agregarProducto(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!seleccion || !producto) return;
-    if (await ejecutar(() => asignarCupo(seleccion, producto, cantidad), "Producto asignado al horario.")) setProducto("");
+    const nombre = productos.find((p) => p.id_producto === producto)?.nombre ?? "El plato";
+    if (!enTodos || horarios.length < 2) {
+      if (await ejecutar(() => asignarCupo(seleccion, producto, cantidad), `${nombre} asignado al horario.`)) setProducto("");
+      return;
+    }
+    // Uno por uno; los horarios que ya lo tenían se dejan como están
+    let asignados = 0;
+    let yaEstaba = 0;
+    const ok = await ejecutar(async () => {
+      for (const h of horarios) {
+        try { await asignarCupo(h.id_horario, producto, cantidad); asignados++; }
+        catch (err) { if (err instanceof ApiError && err.status === 409) yaEstaba++; else throw err; }
+      }
+    }, "");
+    if (ok) {
+      setMensaje(`${nombre} asignado a ${asignados} ${asignados === 1 ? "horario" : "horarios"} (${cantidad} en cada uno).${yaEstaba ? ` ${yaEstaba} ya lo tenían y no se cambiaron.` : ""}`);
+      setProducto("");
+    }
   }
 
   const horaSeleccionada = horarios.find((h) => h.id_horario === seleccion)?.hora;
@@ -120,12 +147,12 @@ export default function AdminHorarios({ evento }: { evento: EventoAdmin }) {
             {horarios.map((h) => {
               const activo = seleccion === h.id_horario;
               return (
-                <li key={h.id_horario} className={`flex items-center gap-1 rounded-2xl border p-1.5 ${activo ? "border-ink bg-paper shadow-sm" : "border-ink/15 bg-paper"}`}>
+                <li key={h.id_horario} className={`flex items-center gap-1 rounded-2xl border border-ink/15 bg-paper p-1.5 ${activo ? "shadow-sm" : ""}`}>
                   <button type="button" aria-pressed={activo} title="Ver los platos de este horario"
                     className={`rounded-xl px-3 py-1.5 text-base font-medium ${activo ? "bg-ink text-paper" : "hover:bg-mist/20"}`}
                     onClick={() => setSeleccion(h.id_horario)}>{hora12(h.hora)}</button>
                   <button type="button" disabled={trabajando} title={h.abierto ? "Clic para cerrar: los clientes no podrán reservar" : "Clic para abrir a reservas"}
-                    className={`rounded-full px-2.5 py-1 text-xs font-medium ${h.abierto ? "bg-emerald-100 text-emerald-800" : "bg-ink/10 text-ink/60"}`}
+                    className={`rounded-full px-2.5 py-1 text-xs font-medium ${h.abierto ? "bg-exito-fondo text-exito" : "bg-ink/10 text-ink/60"}`}
                     onClick={() => ejecutar(() => actualizarHorario(h.id_horario, { abierto: !h.abierto }), h.abierto ? `Horario ${hora12(h.hora)} cerrado a reservas.` : `Horario ${hora12(h.hora)} abierto a reservas.`)}>
                     {h.abierto ? "● Abierto" : "○ Cerrado"}
                   </button>
@@ -141,6 +168,7 @@ export default function AdminHorarios({ evento }: { evento: EventoAdmin }) {
         <div className="grid gap-4 border-t border-ink/10 pt-5">
           <h4 className="font-medium"><span className="mr-2 inline-grid h-6 w-6 place-items-center rounded-full bg-ink text-xs text-paper">2</span>Platos y cupos a las {horaSeleccionada ? hora12(horaSeleccionada) : ""}</h4>
           <form onSubmit={agregarProducto} className="flex flex-wrap items-end gap-3">
+            {producto && <Miniatura producto={productos.find((p) => p.id_producto === producto)} nombre="Plato elegido" />}
             <label className="grid min-w-48 flex-1 gap-2 text-sm font-medium">Plato
               <select className={campo} required value={producto} onChange={(e) => setProducto(e.target.value)}>
                 <option value="">Seleccionar producto</option>
@@ -149,12 +177,18 @@ export default function AdminHorarios({ evento }: { evento: EventoAdmin }) {
             </label>
             <Campo label="¿Cuántos hay?" type="number" min={0} max={10000} required value={cantidad} onChange={(e) => setCantidad(Number(e.target.value))} />
             <button className={boton} disabled={trabajando}>Asignar</button>
+            {horarios.length > 1 && (
+              <label className="flex basis-full items-center gap-2 text-sm">
+                <input type="checkbox" className="size-4 accent-ink" checked={enTodos} onChange={(e) => setEnTodos(e.target.checked)} />
+                En todos los horarios ({horarios.length}), con esa cantidad en cada uno
+              </label>
+            )}
           </form>
           {cupos.length === 0 ? <p className="text-sm text-ink/60">Este horario aún no tiene platos: los clientes no podrán reservar en él hasta que asignes alguno.</p> : (
             <div className="grid gap-3">
               {cupos.map((c) => (
                 <div key={c.id_producto} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-mist/10 p-4">
-                  <div><p className="font-medium">{c.nombre}</p><p className="text-sm text-ink/60">{c.ocupados} reservados · <span className={c.disponibles === 0 ? "font-medium text-sun" : ""}>{c.disponibles === 0 ? "agotado" : `${c.disponibles} disponibles`}</span> de {c.cupo_total}</p></div>
+                  <div className="flex items-center gap-3"><Miniatura producto={productos.find((p) => p.id_producto === c.id_producto)} nombre={c.nombre} /><div><p className="font-medium">{c.nombre}</p><p className="text-sm text-ink/60">{c.ocupados} reservados · <span className={c.disponibles === 0 ? "font-medium text-sun" : ""}>{c.disponibles === 0 ? "agotado" : `${c.disponibles} disponibles`}</span> de {c.cupo_total}</p></div></div>
                   <div className="flex items-center gap-2">
                     <form className="flex items-center gap-2" onSubmit={(e) => {
                       e.preventDefault();
@@ -171,7 +205,7 @@ export default function AdminHorarios({ evento }: { evento: EventoAdmin }) {
             </div>
           )}
         </div>
-      ) : <p className="text-sm text-ink/60">Agrega el primer horario (por ejemplo 11:30) para luego asignarle platos.</p>}
+      ) : <p className="text-sm text-ink/60">Agrega el primer horario (por ejemplo 6:00 pm) para luego asignarle platos. Cada horario es una hora de llegada, cada 30 minutos.</p>}
     </div>
   );
 }

@@ -233,10 +233,6 @@ export default function Horarios({ evento }: { evento: EventoApi }) {
                   San Pedro Sula, Honduras
                 </Typography>
 
-                <Typography sx={{ color: MUTED }}>
-                  [DIRECCIÓN DEL LOCAL]
-                </Typography>
-
                 {horario ? (
                   <>
                     <Typography sx={{ color: MUTED, fontSize: 14, mt: 2 }}>

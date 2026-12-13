@@ -9,6 +9,12 @@ export const INSTAGRAM = {
   url: "https://www.instagram.com/jonetsuhn/",
 };
 
+// Abre el chat de WhatsApp con un mensaje inicial ya escrito
+export const WHATSAPP = {
+  numero: "+504 9468-0759",
+  url: `https://wa.me/50494680759?text=${encodeURIComponent("¡Hola, Jonetsu! Quiero información.")}`,
+};
+
 export const INICIO = {
   lema: "Cocina japonesa auténtica, en pop-ups por San Pedro Sula.",
   bienvenida:
@@ -66,7 +72,7 @@ export const HISTORIA = [
       "Jonetsu nació como el sueño de un joven que quería ofrecer ese sabor auténtico, con platos que van más allá de lo que en Honduras se conoce como comida japonesa.",
   },
   {
-    titulo: "Más que ramen, sushi y gyōza",
+    titulo: "Más que ramen y gyōza",
     texto:
       "La cocina japonesa tiene platos para todos los gustos, y detalles que solo se aprenden y se aprecian estando allá.",
   },

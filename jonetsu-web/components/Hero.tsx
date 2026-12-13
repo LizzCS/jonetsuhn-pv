@@ -27,7 +27,7 @@ export default function Hero() {
         <div className="sun-enter grid aspect-square w-[min(72vw,22rem)] place-items-center rounded-full bg-sun shadow-[0_0_120px_rgb(240_49_31/0.45)]">
           <div>
             <h1 className="font-display text-[clamp(2.25rem,9vw,3.5rem)] leading-none font-normal">
-              <LetrasMascara texto="Jonetsu" retraso={350} />
+              <LetrasMascara texto="Jōnetsu" retraso={350} />
             </h1>
             <p className="aparecer mt-3 text-2xl tracking-[0.3em]" style={{ animationDelay: "900ms" }} lang="ja">
               情熱

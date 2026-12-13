@@ -65,7 +65,7 @@ REGLAS
 DATOS DEL RESTAURANTE
 - Trabaja con pop-ups (restaurantes temporales) en San Pedro Sula, Honduras. No tiene local fijo: el lugar cambia en cada servicio y se muestra cuando el pago es confirmado.
 - También ofrece catering para eventos privados, corporativos u ocasiones especiales (se cotiza por Instagram).
-- Contacto: Instagram @jonetsuhn.
+- Contacto: WhatsApp +504 9468-0759 o Instagram @jonetsuhn.
 - Chef: Mauricio Hernández, que estudió cocina japonesa en Japón.
 - Funciona por servicios con fecha y horarios específicos, con cupos limitados por plato.
 

@@ -52,11 +52,10 @@ const SOFT = "#F6F6F6";
 const MUTED = "#6B6B6B";
 const TEXT_SOFT = "#4A4A4A";
 
-// Datos del local (reemplázalos si el API los expone)
+// Datos del negocio. No hay dirección fija: cada pop-up es en un lugar distinto
 const LOCAL = {
   nombre: "Jonetsu Japanese Kitchen",
   ciudad: "San Pedro Sula, Honduras",
-  direccion: "[DIRECCIÓN DEL LOCAL]",
 };
 
 const POLL_MS = 10_000;
@@ -71,11 +70,11 @@ function mensajeCarga(e: unknown) {
 // Cuenta regresiva fija de 20 minutos (no depende de la hora del servidor)
 const RESERVA_SEG = 20 * 60;
 
-// Datos para hacer la transferencia (reemplázalos)
+// Datos para hacer la transferencia
 const CUENTA = {
-  banco: "[BANCO]",
-  numero: "[NÚMERO DE CUENTA]",
-  titular: "[TITULAR]",
+  banco: "BAC",
+  numero: "727199891",
+  titular: "Josue Mauricio Hernandez Gonzales",
 };
 
 const titulo = {
@@ -540,8 +539,27 @@ function Pago() {
                     }}
                   >
                     Realiza la transferencia y sube una foto de tu comprobante.
-                    <Box sx={{ mt: 1, color: "#000" }}>
-                      {CUENTA.banco} · {CUENTA.numero} · {CUENTA.titular}
+                    <Box
+                      component="dl"
+                      sx={{
+                        mt: 2,
+                        mb: 0,
+                        display: "grid",
+                        gridTemplateColumns: "auto 1fr",
+                        columnGap: 2,
+                        rowGap: 0.75,
+                        color: "#000",
+                        fontSize: 15,
+                        "& dt": { color: MUTED },
+                        "& dd": { m: 0, fontWeight: 600 },
+                      }}
+                    >
+                      <dt>Banco</dt>
+                      <dd>{CUENTA.banco}</dd>
+                      <dt>Cuenta</dt>
+                      <dd style={{ letterSpacing: "0.04em" }}>{CUENTA.numero}</dd>
+                      <dt>A nombre de</dt>
+                      <dd>{CUENTA.titular}</dd>
                     </Box>
                   </Box>
 
@@ -647,11 +665,8 @@ function Pago() {
                   <Typography sx={{ fontWeight: 600 }}>
                     {LOCAL.nombre}
                   </Typography>
-                  <Typography sx={{ color: TEXT_SOFT }}>
+                  <Typography sx={{ color: TEXT_SOFT, mb: 2 }}>
                     {LOCAL.ciudad}
-                  </Typography>
-                  <Typography sx={{ color: MUTED, mb: 2 }}>
-                    {LOCAL.direccion}
                   </Typography>
 
                   <Box

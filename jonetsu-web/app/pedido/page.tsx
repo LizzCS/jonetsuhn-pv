@@ -30,6 +30,7 @@ import {
 import { cerrarSesion, useSesion } from "@/lib/session";
 import { useSondeo } from "@/lib/useSondeo";
 import EnVivo from "@/components/EnVivo";
+import PasosPedido from "@/components/PasosPedido";
 
 // app/pedido/page.tsx
 // Se llega desde la página de horarios con:
@@ -360,29 +361,7 @@ function Pedidos() {
               </p>
             </div>
           </div>
-          <ol aria-label="Pasos" className="mt-8 flex flex-wrap items-center gap-2 text-sm">
-            {[
-              { n: "Horario", estado: "hecho" },
-              { n: "Platos", estado: "actual" },
-              { n: "Pago", estado: "falta" },
-            ].map((p, i) => (
-              <li key={p.n} className="flex items-center gap-2" aria-current={p.estado === "actual" ? "step" : undefined}>
-                {i > 0 && <span aria-hidden="true" className="h-px w-6 bg-paper/30" />}
-                <span
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 ${
-                    p.estado === "actual"
-                      ? "bg-sun text-paper"
-                      : p.estado === "hecho"
-                        ? "bg-paper/10 text-paper"
-                        : "text-paper/50 ring-1 ring-paper/20"
-                  }`}
-                >
-                  {p.estado === "hecho" && <span aria-hidden="true">✓</span>}
-                  {p.n}
-                </span>
-              </li>
-            ))}
-          </ol>
+          <PasosPedido actual="Platos" className="mt-8" />
         </div>
       </section>
 

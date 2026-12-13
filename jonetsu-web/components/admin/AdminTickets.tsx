@@ -229,12 +229,12 @@ function TicketFila({ ticket: t, usuario, avisar, recargar }: {
 
   return (
     <details open={abierto} onToggle={(e) => setAbierto(e.currentTarget.open)}
-      className={`group rounded-2xl border border-ink/15 p-5 open:bg-mist/5 ${t.estado === "pago_en_revision" ? "border-l-4 border-l-sun" : ""}`}>
+      className={`group rounded-2xl border border-ink/15 p-4 open:bg-mist/5 sm:p-5 ${t.estado === "pago_en_revision" ? "border-l-4 border-l-sun" : ""}`}>
       <summary className="grid cursor-pointer list-none gap-3 sm:grid-cols-[1.2fr_1fr_auto] sm:items-center [&::-webkit-details-marker]:hidden">
-        <div>
+        <div className="min-w-0">
           <p className="font-mono text-lg tracking-wider">{t.codigo_acceso}</p>
           <p className="mt-1 text-sm font-medium">{t.user?.nombre} {t.user?.apellido}</p>
-          <p className="text-sm text-ink/60">{usuario?.email ?? "Correo no disponible"}{usuario?.telefono ? ` · ${usuario.telefono}` : ""}</p>
+          <p className="text-sm text-ink/60 [overflow-wrap:anywhere]">{usuario?.email ?? "Correo no disponible"}{usuario?.telefono ? ` · ${usuario.telefono}` : ""}</p>
         </div>
         <div className="text-sm text-ink/70">
           <p className="font-medium text-ink">{t.horario?.evento?.nombre ?? "Servicio"}</p>
@@ -254,8 +254,8 @@ function TicketFila({ ticket: t, usuario, avisar, recargar }: {
             <ul className="grid gap-1.5">
               {t.items.map((i) => (
                 <li key={i.id_item} className="flex justify-between gap-3">
-                  <span>{i.cantidad} × {i.producto.nombre}</span>
-                  <span>{moneda(Number(i.precio_unitario) * i.cantidad)}</span>
+                  <span className="min-w-0">{i.cantidad} × {i.producto.nombre}</span>
+                  <span className="whitespace-nowrap">{moneda(Number(i.precio_unitario) * i.cantidad)}</span>
                 </li>
               ))}
               <li className="flex justify-between gap-3 border-t border-ink/10 pt-1.5 font-medium"><span>Total</span><span>{moneda(t.total)}</span></li>
@@ -308,7 +308,7 @@ function TicketFila({ ticket: t, usuario, avisar, recargar }: {
                 <label className="grid gap-2 font-medium">¿Por qué se rechaza? (el cliente lo verá)
                   <textarea autoFocus required maxLength={300} className={`${campo} min-h-20`} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej.: el monto no coincide con el total" />
                 </label>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <button className={botonPeligro} disabled={trabajando || !motivo.trim()}>Confirmar rechazo</button>
                   <button type="button" className={botonBorde} onClick={() => { setRechazando(null); setMotivo(""); }}>Volver</button>
                 </div>
@@ -346,7 +346,7 @@ function TicketFila({ ticket: t, usuario, avisar, recargar }: {
           className="fixed inset-0 z-50 grid place-items-center bg-ink/85 p-4" onClick={() => setAmpliado(null)}>
           {/* eslint-disable-next-line @next/next/no-img-element -- imagen protegida por cookie del API */}
           <img src={ampliado} alt={`Comprobante del pedido ${t.codigo_acceso}`} className="max-h-[85vh] max-w-full rounded-lg bg-paper object-contain shadow-2xl" onClick={(e) => e.stopPropagation()} />
-          <div className="absolute right-4 top-4 flex gap-2">
+          <div className="absolute right-4 top-4 flex flex-wrap justify-end gap-2">
             <a href={ampliado} target="_blank" rel="noreferrer" className="rounded-full bg-paper px-4 py-2 text-sm font-medium" onClick={(e) => e.stopPropagation()}>Abrir en otra pestaña</a>
             <button type="button" autoFocus className="rounded-full bg-paper px-4 py-2 text-sm font-medium" onClick={() => setAmpliado(null)}>Cerrar ✕</button>
           </div>

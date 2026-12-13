@@ -27,6 +27,14 @@ export default function AdminShell({ children }: { children: ReactNode }) {
   const [saliendo, setSaliendo] = useState(false);
   const sesion = useSesion();
 
+  // Mientras se está en el panel, toda la pantalla (barra, fondo y pie) va
+  // en oscuro. Al ir a otra página (Servicios, Menú...) el panel se desmonta
+  // y el sitio vuelve a sus colores claros.
+  useEffect(() => {
+    document.documentElement.setAttribute("data-panel", "");
+    return () => document.documentElement.removeAttribute("data-panel");
+  }, []);
+
   // Pagos esperando revisión: se muestran en la pestaña Pedidos desde
   // cualquier sección. Se actualiza al cambiar de sección.
   useEffect(() => {
@@ -76,7 +84,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
   }, [router]);
 
   if (estado === "cargando") {
-    return <div data-panel><main className="mx-auto min-h-[60vh] max-w-6xl px-6 py-20" role="status">Verificando acceso administrativo…</main></div>;
+    return <div data-panel><main className="mx-auto min-h-[60vh] max-w-6xl px-4 py-20 sm:px-6" role="status">Verificando acceso administrativo…</main></div>;
   }
   // Si en otra pestaña se entra con otra cuenta (o se cierra sesión), la
   // sesión de esta cambia sola (useSincronizarSesion) y el panel se cierra.
@@ -84,7 +92,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
   if (estado === "denegado" || cambioDeCuenta) {
     const correo = cambioDeCuenta ? sesion?.email : otraCuenta;
     return (
-      <div data-panel><main className="mx-auto min-h-[60vh] max-w-xl px-6 py-20">
+      <div data-panel><main className="mx-auto min-h-[60vh] max-w-xl px-4 py-20 sm:px-6">
         <h1 className="font-display text-3xl">Acceso restringido</h1>
         {correo ? (
           <>
@@ -119,7 +127,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div data-panel><main className="mx-auto min-h-[70vh] max-w-6xl px-6 py-8 sm:py-10">
+    <div data-panel><main className="mx-auto min-h-[70vh] max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
       <h1 className="text-xs font-semibold uppercase tracking-[0.25em] text-sun">Jonetsu · Panel de administración</h1>
       <nav aria-label="Administración" className="mt-4 grid grid-cols-2 gap-2 border-b border-ink/10 pb-5 sm:grid-cols-3 lg:grid-cols-5">
         {enlaces.map(({ href, nombre, detalle }) => {

@@ -176,13 +176,13 @@ export default function AdminEnVivo() {
           </h2>
           <p className="mt-2 text-ink/65">Marca quién llegó y tacha cada plato al servirlo.</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <select aria-label="Servicio" className={`${campo} w-auto py-2.5`} value={idEvento} onChange={(e) => { setCargando(true); setIdEvento(e.target.value); setBusqueda(""); }}>
+        <div className="flex w-full items-center gap-2 sm:w-auto">
+          <select aria-label="Servicio" className={`${campo} min-w-0 flex-1 py-2.5 sm:w-auto sm:flex-none`} value={idEvento} onChange={(e) => { setCargando(true); setIdEvento(e.target.value); setBusqueda(""); }}>
             {[...eventos].sort((a, b) => b.fecha.localeCompare(a.fecha)).map((e) => (
               <option key={e.id_evento} value={e.id_evento}>{e.fecha.slice(0, 10)} · {e.nombre}</option>
             ))}
           </select>
-          <button type="button" className={botonBorde} onClick={() => void traer(idEvento).catch((e: unknown) => setError(mensajeError(e, "No se pudo actualizar.")))}>↻</button>
+          <button type="button" aria-label="Actualizar" title="Actualizar" className={`${botonBorde} shrink-0`} onClick={() => void traer(idEvento).catch((e: unknown) => setError(mensajeError(e, "No se pudo actualizar.")))}>↻</button>
         </div>
       </div>
 
@@ -266,7 +266,7 @@ export default function AdminEnVivo() {
                 if (q && lista.length === 0) return null;
                 return (
                   <section key={h.id_horario} aria-label={hora12(h.hora)} className={`overflow-hidden rounded-2xl border ${ahoraAqui ? "border-sun" : "border-ink/15"}`}>
-                    <header className={`flex flex-wrap items-center justify-between gap-2 px-5 py-3 ${ahoraAqui ? "bg-sun/10" : "bg-mist/10"}`}>
+                    <header className={`flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-5 ${ahoraAqui ? "bg-sun/10" : "bg-mist/10"}`}>
                       <h3 className="flex items-center gap-2 font-display text-2xl">
                         {hora12(h.hora)}
                         {ahoraAqui && <span className="rounded-full bg-sun px-2.5 py-0.5 font-sans text-xs font-medium text-paper">Ahora</span>}
@@ -278,7 +278,7 @@ export default function AdminEnVivo() {
                     ) : (
                       <ul className="divide-y divide-ink/10">
                         {lista.map((t) => (
-                          <li key={t.id_ticket} className={`grid gap-3 px-5 py-4 sm:grid-cols-[9rem_1fr_auto] sm:items-center ${t.estado === "entregado" ? "opacity-55" : ""}`}>
+                          <li key={t.id_ticket} className={`grid gap-3 px-4 py-4 sm:grid-cols-[9rem_1fr_auto] sm:px-5 sm:items-center ${t.estado === "entregado" ? "opacity-55" : ""}`}>
                             <p className="font-mono text-lg tracking-wider">{t.codigo_acceso}</p>
                             <div className="min-w-0">
                               <p className="text-lg font-medium">{t.user.nombre} {t.user.apellido}</p>

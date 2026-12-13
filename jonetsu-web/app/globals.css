@@ -1,15 +1,6 @@
 @import "tailwindcss";
 @source "../components";
 
-/* Fuente de marca: copia el archivo en public/fonts/Montier-FlaredSemiBold.woff2.
-   Mientras no exista, se usa Marcellus como respaldo (ver layout.tsx). */
-@font-face {
-  font-family: "Montier";
-  src: url("/fonts/Montier-FlaredSemiBold.woff2") format("woff2");
-  font-weight: 600;
-  font-display: swap;
-}
-
 :root {
   --ink: #000000;
   --sun: #f0311f;
@@ -20,7 +11,9 @@
 }
 
 /* Solo el panel de administración va en oscuro: dentro de él se
-   invierten la tinta y el papel. El resto del sitio conserva sus colores. */
+   invierten la tinta y el papel. El resto del sitio conserva sus colores.
+   AdminShell pone data-panel en <html> mientras se está en /admin, así la
+   barra y el pie también se oscurecen, y lo quita al salir del panel. */
 [data-panel] {
   --ink: #f4f4f4;
   --paper: #0d0d0d;
@@ -40,7 +33,8 @@
   --color-exito: var(--exito);
   --color-exito-fondo: var(--exito-fondo);
   --font-sans: var(--font-inter), system-ui, sans-serif;
-  --font-display: "Montier", var(--font-marcellus), Georgia, serif;
+  /* Títulos: Marcellus (cargada en layout.tsx) */
+  --font-display: var(--font-marcellus), Georgia, serif;
 }
 
 @layer base {

@@ -120,6 +120,8 @@ model ticket {
   estado        estado_ticket @default(reservado)
   expira_en     DateTime
   asistio       Boolean?
+  // Cuándo llegó el cliente (pantalla En vivo); null = aún no llega
+  llego_en      DateTime?
   notas         String?
   total         Decimal       @default(0)
   created_at    DateTime      @default(now())
@@ -140,6 +142,8 @@ model ticket_item {
   id_producto     String  @db.Uuid
   cantidad        Int     @default(1)
   precio_unitario Decimal
+  // Cuántos de esta línea ya se sirvieron (la cocina los va tachando)
+  servidos        Int     @default(0)
   activo       Boolean @default(true)
 
   ticket   ticket   @relation(fields: [id_ticket], references: [id_ticket], onDelete: Cascade)

@@ -2,14 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
-  actualizarUsuario, crearUsuario, desactivarUsuario, obtenerUsuarios,
+  actualizarUsuario, cambiarRol, crearUsuario, desactivarUsuario, obtenerUsuarios,
   type DatosUsuario, type UsuarioAdmin,
 } from "@/lib/admin-api";
 import { useSesion } from "@/lib/session";
 import { Aviso, boton, botonBorde, botonPeligro, Campo, campo, Encabezado, Insignia, mensajeError } from "./AdminUI";
 
-// "invitado" = sin contraseña (entra con un código al correo)
-type Tipo = "cuenta" | "invitado";
 type Form = { nombre: string; apellido: string; email: string; telefono: string; password: string };
 type Errores = Partial<Record<keyof Form, string>>;
 type Creado = { nombre: string; email: string; password: string | null };
@@ -29,14 +27,14 @@ function generarPassword() {
   return Array.from(valores, (v) => letras[v % letras.length]).join("");
 }
 
-function validar(f: Form, tipo: Tipo, editando: boolean): Errores {
+function validar(f: Form): Errores {
   const e: Errores = {};
   if (!f.nombre.trim()) e.nombre = "Escribe el nombre.";
   if (!f.apellido.trim()) e.apellido = "Escribe el apellido.";
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())) e.email = "Escribe un correo válido, por ejemplo ana@correo.com.";
   if (!telefonoValido(f.telefono)) e.telefono = "Usa 8 dígitos (9999-8888) o el código de país (+504 9999-8888).";
-  const pideClave = editando ? f.password !== "" : tipo === "cuenta";
-  if (pideClave && (f.password.length < 8 || f.password.length > 128)) e.password = "La contraseña debe tener al menos 8 caracteres.";
+  // La contraseña es opcional: sin ella, el cliente entra con un código al correo
+  if (f.password !== "" && (f.password.length < 8 || f.password.length > 128)) e.password = "La contraseña debe tener al menos 8 caracteres.";
   return e;
 }
 
@@ -48,15 +46,16 @@ export default function AdminUsuarios() {
   const [cargando, setCargando] = useState(true);
   const [abierto, setAbierto] = useState(false);
   const [editando, setEditando] = useState<UsuarioAdmin | null>(null);
-  const [tipo, setTipo] = useState<Tipo>("cuenta");
   const [form, setForm] = useState<Form>(vacio);
+  // Rol elegido al editar (solo se guarda si cambió)
+  const [rol, setRol] = useState<UsuarioAdmin["rol"]>("cliente");
   const [errores, setErrores] = useState<Errores>({});
   const [verClave, setVerClave] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [creado, setCreado] = useState<Creado | null>(null);
   const [copiado, setCopiado] = useState(false);
   const [busqueda, setBusqueda] = useState("");
-  const [filtro, setFiltro] = useState<"todos" | "cuenta" | "invitado" | "admin">("todos");
+  const [filtro, setFiltro] = useState<"todos" | "cliente" | "admin">("todos");
   const [error, setError] = useState("");
   const [mensaje, setMensaje] = useState("");
   const primerCampo = useRef<HTMLInputElement>(null);
@@ -74,18 +73,14 @@ export default function AdminUsuarios() {
 
   const conteo = useMemo(() => ({
     todos: usuarios.length,
-    cuenta: usuarios.filter((u) => u.cuenta && u.rol === "cliente").length,
-    invitado: usuarios.filter((u) => !u.cuenta).length,
+    cliente: usuarios.filter((u) => u.rol === "cliente").length,
     admin: usuarios.filter((u) => u.rol === "admin").length,
   }), [usuarios]);
 
   const filtrados = useMemo(() => {
     const q = busqueda.trim().toLocaleLowerCase();
     return usuarios.filter((u) => {
-      const pasa = filtro === "todos"
-        || (filtro === "admin" && u.rol === "admin")
-        || (filtro === "cuenta" && u.cuenta && u.rol === "cliente")
-        || (filtro === "invitado" && !u.cuenta);
+      const pasa = filtro === "todos" || u.rol === filtro;
       return pasa && `${u.nombre} ${u.apellido} ${u.email} ${u.telefono}`.toLocaleLowerCase().includes(q);
     });
   }, [usuarios, busqueda, filtro]);
@@ -96,7 +91,7 @@ export default function AdminUsuarios() {
   }
 
   function nuevo() {
-    setEditando(null); setForm(vacio); setErrores({}); setTipo("cuenta");
+    setEditando(null); setForm(vacio); setErrores({});
     setCreado(null); setVerClave(false); setError(""); setMensaje("");
     setAbierto(true);
   }
@@ -104,7 +99,7 @@ export default function AdminUsuarios() {
   function editar(u: UsuarioAdmin) {
     setEditando(u);
     setForm({ nombre: u.nombre, apellido: u.apellido, email: u.email, telefono: u.telefono, password: "" });
-    setTipo(u.cuenta ? "cuenta" : "invitado");
+    setRol(u.rol);
     setErrores({}); setCreado(null); setVerClave(false); setError(""); setMensaje("");
     setAbierto(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -118,9 +113,13 @@ export default function AdminUsuarios() {
     e.preventDefault();
     // "Crear y agregar otro" deja el formulario abierto y listo
     const otro = (e.nativeEvent as SubmitEvent).submitter?.getAttribute("name") === "otro";
-    const errs = validar(form, tipo, editando !== null);
+    const errs = validar(form);
     setErrores(errs);
     if (Object.keys(errs).length > 0) return;
+    const cambiaRol = editando !== null && rol !== editando.rol;
+    if (cambiaRol && !window.confirm(rol === "admin"
+      ? `¿Darle acceso al panel de administración a ${editando.nombre} ${editando.apellido}? Podrá ver y cambiar pedidos, usuarios y servicios.`
+      : `¿Quitarle el acceso al panel a ${editando.nombre} ${editando.apellido}? Lo pierde en este momento.`)) return;
 
     setGuardando(true); setError(""); setMensaje(""); setCreado(null);
     const datos: DatosUsuario = {
@@ -128,17 +127,22 @@ export default function AdminUsuarios() {
       apellido: form.apellido.trim(),
       email: form.email.trim().toLowerCase(),
       telefono: form.telefono.trim(),
-      ...((tipo === "cuenta" || editando) && form.password ? { password: form.password } : {}),
+      ...(form.password ? { password: form.password } : {}),
     };
     try {
       if (editando) {
-        const guardado = await actualizarUsuario(editando.id_user, datos);
-        setUsuarios((lista) => lista.map((u) => u.id_user === editando.id_user ? { ...u, ...guardado, cuenta: u.cuenta || !!datos.password } : u));
-        setMensaje(`Datos de ${guardado.nombre} actualizados${datos.password ? " (contraseña cambiada)" : ""}.`);
+        let guardado = await actualizarUsuario(editando.id_user, datos);
+        if (cambiaRol) guardado = await cambiarRol(editando.id_user, rol);
+        setUsuarios((lista) => lista.map((u) => u.id_user === editando.id_user ? { ...u, ...guardado } : u));
+        setMensaje(cambiaRol
+          ? rol === "admin"
+            ? `${guardado.nombre} ahora es administrador. Verá el panel la próxima vez que inicie sesión.`
+            : `${guardado.nombre} ya no es administrador.`
+          : `Datos de ${guardado.nombre} actualizados${datos.password ? " (contraseña cambiada)" : ""}.`);
         cerrar();
       } else {
         const guardado = await crearUsuario(datos);
-        setUsuarios((lista) => [{ ...guardado, cuenta: tipo === "cuenta" }, ...lista.filter((u) => u.id_user !== guardado.id_user)]);
+        setUsuarios((lista) => [guardado, ...lista.filter((u) => u.id_user !== guardado.id_user)]);
         setCreado({ nombre: `${guardado.nombre} ${guardado.apellido}`, email: guardado.email, password: datos.password ?? null });
         setCopiado(false);
         setForm(vacio);
@@ -174,14 +178,13 @@ export default function AdminUsuarios() {
 
   const filtros = [
     { id: "todos", nombre: "Todos" },
-    { id: "cuenta", nombre: "Con contraseña" },
-    { id: "invitado", nombre: "Sin contraseña" },
+    { id: "cliente", nombre: "Clientes" },
     { id: "admin", nombre: "Administradores" },
   ] as const;
 
   return (
     <div className="grid gap-8">
-      <Encabezado titulo="Usuarios" descripcion="Registra clientes en segundos, consulta sus datos de contacto y actualízalos cuando cambien.">
+      <Encabezado titulo="Usuarios" descripcion="Los clientes se registran solos al iniciar sesión con su correo. Aquí consultas sus datos de contacto y los corriges si hace falta.">
         {!abierto && <button type="button" className={boton} onClick={nuevo}>+ Nuevo usuario</button>}
       </Encabezado>
 
@@ -189,14 +192,14 @@ export default function AdminUsuarios() {
       {mensaje && <Aviso tipo="ok" onCerrar={() => setMensaje("")}>{mensaje}</Aviso>}
 
       {creado && (
-        <div role="status" className="grid gap-3 rounded-2xl border border-emerald-300 bg-emerald-50 p-5">
-          <p className="font-medium text-emerald-900">✓ {creado.nombre} quedó registrado.</p>
+        <div role="status" className="grid gap-3 rounded-2xl border border-exito/40 bg-exito-fondo p-5">
+          <p className="font-medium text-exito">✓ {creado.nombre} quedó registrado.</p>
           <dl className="grid gap-1 text-sm sm:grid-cols-[auto_1fr] sm:gap-x-4">
             <dt className="text-ink/60">Correo</dt><dd className="font-mono">{creado.email}</dd>
             {creado.password ? (
               <><dt className="text-ink/60">Contraseña</dt><dd className="font-mono">{creado.password}</dd></>
             ) : (
-              <><dt className="text-ink/60">Tipo</dt><dd>Sin contraseña: entra con un código que le llega al correo.</dd></>
+              <><dt className="text-ink/60">Acceso</dt><dd>Inicia sesión con su correo y un código que le llega ahí.</dd></>
             )}
           </dl>
           <div className="flex flex-wrap gap-2">
@@ -214,29 +217,6 @@ export default function AdminUsuarios() {
             <button type="button" className={botonBorde} onClick={cerrar}>Cancelar</button>
           </div>
 
-          {!editando && (
-            <fieldset className="grid gap-3">
-              <legend className="mb-2 text-sm font-medium">¿Qué tipo de usuario es?</legend>
-              <div className="grid gap-3 sm:grid-cols-2">
-                {([
-                  { id: "cuenta", titulo: "Con contraseña", texto: "Entra con su correo y la contraseña que le des (o con un código)." },
-                  { id: "invitado", titulo: "Sin contraseña", texto: "Entra con un código que le llega al correo. Puede crear una contraseña desde su perfil." },
-                ] as const).map((op) => (
-                  <label key={op.id} className={`cursor-pointer rounded-xl border p-4 transition has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-sun ${tipo === op.id ? "border-ink bg-paper shadow-sm" : "border-ink/15 hover:border-ink/40"}`}>
-                    <input type="radio" name="tipo" value={op.id} checked={tipo === op.id} onChange={() => { setTipo(op.id); setErrores((e) => ({ ...e, password: undefined })); }} className="sr-only" />
-                    <span className="flex items-center gap-2 font-medium">
-                      <span aria-hidden="true" className={`grid h-4 w-4 place-items-center rounded-full border ${tipo === op.id ? "border-ink" : "border-ink/40"}`}>
-                        {tipo === op.id && <span className="h-2 w-2 rounded-full bg-ink" />}
-                      </span>
-                      {op.titulo}
-                    </span>
-                    <span className="mt-1 block text-sm text-ink/60">{op.texto}</span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-          )}
-
           <div className="grid gap-4 sm:grid-cols-2">
             <Campo ref={primerCampo} label="Nombre" autoComplete="off" required maxLength={100} value={form.nombre} error={errores.nombre} onChange={(e) => cambiar("nombre", e.target.value)} />
             <Campo label="Apellido" autoComplete="off" required maxLength={100} value={form.apellido} error={errores.apellido} onChange={(e) => cambiar("apellido", e.target.value)} />
@@ -244,17 +224,15 @@ export default function AdminUsuarios() {
             <Campo label="Teléfono" type="tel" inputMode="tel" autoComplete="off" required placeholder="9999-8888" ayuda="8 dígitos para Honduras; agrega +código si es de otro país." value={form.telefono} error={errores.telefono} onChange={(e) => cambiar("telefono", e.target.value)} />
           </div>
 
-          {(tipo === "cuenta" || editando) && (
-            <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2">
               <Campo
-                label={editando ? "Nueva contraseña (opcional)" : "Contraseña"}
+                label={editando ? "Nueva contraseña (opcional)" : "Contraseña (opcional)"}
                 type={verClave ? "text" : "password"}
                 autoComplete="new-password"
-                required={!editando}
                 maxLength={128}
                 value={form.password}
                 error={errores.password}
-                ayuda={editando ? (editando.cuenta ? "Déjala vacía para no cambiarla." : "Escribe una si también quiere entrar con contraseña.") : "Mínimo 8 caracteres. Usa «Generar» para crear una segura."}
+                ayuda={editando ? "Déjala vacía para no cambiarla." : "Sin contraseña, el cliente inicia sesión con un código a su correo. Si le das una: mínimo 8 caracteres."}
                 onChange={(e) => cambiar("password", e.target.value)}
                 extra={
                   <>
@@ -263,7 +241,16 @@ export default function AdminUsuarios() {
                   </>
                 }
               />
-            </div>
+          </div>
+
+          {editando && (
+            <label className="grid max-w-xs gap-2 text-sm font-medium">
+              Rol
+              <select className={campo} value={rol} onChange={(e) => setRol(e.target.value as UsuarioAdmin["rol"])}>
+                <option value="cliente">Cliente</option>
+                <option value="admin">Administrador</option>
+              </select>
+            </label>
           )}
 
           <div className="flex flex-wrap gap-3">
@@ -302,7 +289,7 @@ export default function AdminUsuarios() {
                 <li key={u.id_user} className="grid gap-3 rounded-2xl border border-ink/15 p-4 text-sm">
                   <div className="flex items-start justify-between gap-3">
                     <p className="font-medium">{u.nombre} {u.apellido}{soyYo && <span className="ml-1 text-xs text-ink/50">(tú)</span>}</p>
-                    {u.rol === "admin" ? <Insignia tono="oscuro">Admin</Insignia> : u.cuenta ? <Insignia>Cliente</Insignia> : <Insignia>Cliente · sin contraseña</Insignia>}
+                    {u.rol === "admin" ? <Insignia tono="oscuro">Admin</Insignia> : <Insignia>Cliente</Insignia>}
                   </div>
                   <div className="text-ink/70">
                     <a className="block break-all underline-offset-2 hover:underline" href={`mailto:${u.email}`}>{u.email}</a>
@@ -338,7 +325,7 @@ export default function AdminUsuarios() {
                       <td className="px-4 py-3 font-medium">{u.nombre} {u.apellido}{soyYo && <span className="ml-2 text-xs text-ink/50">(tú)</span>}</td>
                       <td className="px-4 py-3"><p>{u.email}</p><p className="text-ink/55">{u.telefono}</p></td>
                       <td className="px-4 py-3">
-                        {u.rol === "admin" ? <Insignia tono="oscuro">Admin</Insignia> : u.cuenta ? <Insignia>Cliente</Insignia> : <Insignia>Cliente · sin contraseña</Insignia>}
+                        {u.rol === "admin" ? <Insignia tono="oscuro">Admin</Insignia> : <Insignia>Cliente</Insignia>}
                       </td>
                       <td className="px-4 py-3 text-ink/60">{fecha(u.created_at)}</td>
                       <td className="px-4 py-3">

@@ -36,3 +36,7 @@ export function formatHora(hhmm: string) {
   const [h, m] = hhmm.split(":").map(Number);
   return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;
 }
+
+// Cada horario es la hora de llegada de un turno de 30 minutos
+export const MINUTOS_POR_BLOQUE = 30;
+

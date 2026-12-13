@@ -8,6 +8,7 @@ import { cerrarSesion, guardarSesion, useSesion } from "@/lib/session";
 import { botonBorde, EVENTO_POR_REVISAR, focus } from "./AdminUI";
 
 const enlaces = [
+  { href: "/admin/en-vivo", nombre: "En vivo", detalle: "Servicio de hoy" },
   { href: "/admin/tickets", nombre: "Pedidos", detalle: "Pagos y entregas" },
   { href: "/admin/usuarios", nombre: "Usuarios", detalle: "Clientes y accesos" },
   { href: "/admin/servicios", nombre: "Servicios", detalle: "Fechas y horarios" },
@@ -75,7 +76,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
   }, [router]);
 
   if (estado === "cargando") {
-    return <main className="mx-auto min-h-[60vh] max-w-6xl px-6 py-20" role="status">Verificando acceso administrativo…</main>;
+    return <div data-panel><main className="mx-auto min-h-[60vh] max-w-6xl px-6 py-20" role="status">Verificando acceso administrativo…</main></div>;
   }
   // Si en otra pestaña se entra con otra cuenta (o se cierra sesión), la
   // sesión de esta cambia sola (useSincronizarSesion) y el panel se cierra.
@@ -83,7 +84,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
   if (estado === "denegado" || cambioDeCuenta) {
     const correo = cambioDeCuenta ? sesion?.email : otraCuenta;
     return (
-      <main className="mx-auto min-h-[60vh] max-w-xl px-6 py-20">
+      <div data-panel><main className="mx-auto min-h-[60vh] max-w-xl px-6 py-20">
         <h1 className="font-display text-3xl">Acceso restringido</h1>
         {correo ? (
           <>
@@ -113,14 +114,14 @@ export default function AdminShell({ children }: { children: ReactNode }) {
           </button>
           <Link className={botonBorde} href="/">Volver al inicio</Link>
         </div>
-      </main>
+      </main></div>
     );
   }
 
   return (
-    <main className="mx-auto min-h-[70vh] max-w-6xl px-6 py-8 sm:py-10">
+    <div data-panel><main className="mx-auto min-h-[70vh] max-w-6xl px-6 py-8 sm:py-10">
       <h1 className="text-xs font-semibold uppercase tracking-[0.25em] text-sun">Jonetsu · Panel de administración</h1>
-      <nav aria-label="Administración" className="mt-4 grid grid-cols-2 gap-2 border-b border-ink/10 pb-5 sm:grid-cols-4">
+      <nav aria-label="Administración" className="mt-4 grid grid-cols-2 gap-2 border-b border-ink/10 pb-5 sm:grid-cols-3 lg:grid-cols-5">
         {enlaces.map(({ href, nombre, detalle }) => {
           const activo = pathname.startsWith(href);
           return (
@@ -144,6 +145,6 @@ export default function AdminShell({ children }: { children: ReactNode }) {
         })}
       </nav>
       <div className="py-6">{children}</div>
-    </main>
+    </main></div>
   );
 }

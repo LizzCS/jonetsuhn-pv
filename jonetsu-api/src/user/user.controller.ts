@@ -14,6 +14,7 @@ import { idValido } from '../common/id-valido.pipe.js';
 import { UserService } from './user.service.js';
 import { CreateUserDto } from './dto/create-user.dto.js';
 import { UpdateUserDto } from './dto/update-user.dto.js';
+import { CambiarRolDto } from './dto/cambiar-rol.dto.js';
 import { UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { Usuario } from '../auth/decorators/usuario.decorator.js';
@@ -78,6 +79,17 @@ export class UserController {
     return this.userService.update(id, dto, {
       sinPasswordActual: usuario.role === Role.admin && usuario.sub !== id,
     });
+  }
+
+  // PATCH /users/:id/rol  (admin: hacer admin a un cliente o al revés)
+  @Patch(':id/rol')
+  @SoloAdmin()
+  cambiarRol(
+    @Param('id', idValido) id: string,
+    @Body() dto: CambiarRolDto,
+    @Usuario('sub') id_admin: string,
+  ) {
+    return this.userService.cambiarRol(id, dto.rol, id_admin);
   }
 
   // DELETE /users/:id  (desactivar; la misma persona o admin)

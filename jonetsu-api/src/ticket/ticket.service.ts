@@ -40,6 +40,7 @@ import {
   normalizarCodigoAcceso,
 } from './codigo-acceso.js';
 import { CreateTicketDto } from './dto/create-ticket.dto.js';
+import { LlegadaDto, ServirDto } from './dto/en-vivo.dto.js';
 import { EntregarTicketDto } from './dto/entregar-ticket.dto.js';
 import { FiltroTicketsDto } from './dto/filtro-tickets.dto.js';
 import { ReagendarTicketDto } from './dto/reagendar-ticket.dto.js';
@@ -212,6 +213,9 @@ export class TicketService implements OnModuleInit, OnModuleDestroy {
     return this.listar({
       ...this.alcanceTickets(filtros, acceso),
       ...(filtros.estado !== undefined && { estado: filtros.estado }),
+      ...(filtros.id_evento !== undefined && {
+        horario: { id_evento: filtros.id_evento },
+      }),
     });
   }
 
@@ -238,6 +242,7 @@ export class TicketService implements OnModuleInit, OnModuleDestroy {
         estado: true,
         expira_en: true,
         asistio: true,
+        llego_en: true,
         notas: true,
         total: true,
         created_at: true,
@@ -266,6 +271,7 @@ export class TicketService implements OnModuleInit, OnModuleDestroy {
             producto: {
               select: {
                 nombre: true,
+                imagen_url: true,
               },
             },
           },
@@ -565,15 +571,7 @@ export class TicketService implements OnModuleInit, OnModuleDestroy {
         );
       }
 
-      const diaServicio = ticket.horario.evento.fecha
-        .toISOString()
-        .slice(0, 10);
-
-      if (diaServicio !== ahoraLocal().slice(0, 10)) {
-        throw new ConflictException(
-          `Este pedido es para el servicio del ${diaServicio}; solo se entrega ese día`,
-        );
-      }
+      exigirDiaDelServicio(ticket.horario.evento.fecha);
 
       // updateMany con el estado en el filtro evita entregar dos veces
       // si dos admins escanean el mismo código al mismo tiempo
@@ -596,6 +594,93 @@ export class TicketService implements OnModuleInit, OnModuleDestroy {
         where: { id_ticket: ticket.id_ticket },
         include: { items: true },
       });
+    });
+  }
+
+  // EN VIVO - El cliente llegó: la cocina ya puede atenderlo.
+  // Con llego=false se deshace, si todavía no se le sirvió nada.
+  async marcarLlegada(id: string, dto: LlegadaDto, id_admin: string) {
+    return this.prisma.$transaction(async (tx) => {
+      await exigirAdmin(tx, id_admin);
+      const ticket = await ticketDelServicioDeHoy(tx, id);
+
+      if (dto.llego) {
+        if (ticket.estado !== estado_ticket.confirmado) {
+          throw new ConflictException(
+            'Solo se puede marcar la llegada de un pedido con el pago confirmado',
+          );
+        }
+        if (ticket.llego_en) {
+          return { llego_en: ticket.llego_en, estado: ticket.estado };
+        }
+        return tx.ticket.update({
+          where: { id_ticket: id },
+          data: { llego_en: new Date(), asistio: true },
+          select: { llego_en: true, estado: true },
+        });
+      }
+
+      if (ticket.estado === estado_ticket.entregado) {
+        throw new ConflictException('Este pedido ya fue entregado');
+      }
+      if (ticket.items.some((i) => i.servidos > 0)) {
+        throw new ConflictException(
+          'Ya se le sirvió algo: destacha sus platos antes de deshacer la llegada',
+        );
+      }
+      return tx.ticket.update({
+        where: { id_ticket: id },
+        data: { llego_en: null, asistio: null },
+        select: { llego_en: true, estado: true },
+      });
+    });
+  }
+
+  // EN VIVO - La cocina tacha (o destacha) lo que va sirviendo. Cuando
+  // está todo servido el pedido pasa solo a "entregado", y vuelve a
+  // "confirmado" si se destacha algo por error.
+  async servir(id: string, id_item: string, dto: ServirDto, id_admin: string) {
+    return this.prisma.$transaction(async (tx) => {
+      await exigirAdmin(tx, id_admin);
+      const ticket = await ticketDelServicioDeHoy(tx, id);
+
+      if (!ticket.llego_en) {
+        throw new ConflictException('Marca primero que el cliente llegó');
+      }
+      if (
+        ticket.estado !== estado_ticket.confirmado &&
+        ticket.estado !== estado_ticket.entregado
+      ) {
+        throw new ConflictException('Este pedido no tiene el pago confirmado');
+      }
+
+      const item = ticket.items.find((i) => i.id_item === id_item);
+      if (!item) {
+        throw new NotFoundException('Ese plato no es de este pedido');
+      }
+      if (dto.servidos > item.cantidad) {
+        throw new BadRequestException(
+          `De ese plato solo se pidieron ${item.cantidad}`,
+        );
+      }
+
+      await tx.ticket_item.update({
+        where: { id_item },
+        data: { servidos: dto.servidos },
+      });
+
+      const completo = ticket.items.every(
+        (i) =>
+          (i.id_item === id_item ? dto.servidos : i.servidos) >= i.cantidad,
+      );
+      const estado = completo
+        ? estado_ticket.entregado
+        : estado_ticket.confirmado;
+
+      if (estado !== ticket.estado) {
+        await tx.ticket.update({ where: { id_ticket: id }, data: { estado } });
+      }
+      return { estado };
     });
   }
 
@@ -729,4 +814,33 @@ export class TicketService implements OnModuleInit, OnModuleDestroy {
 
     return disponibilidad.producto;
   }
+}
+
+// La entrega (y la pantalla En vivo) solo se usa el día del servicio
+function exigirDiaDelServicio(fecha: Date) {
+  const diaServicio = fecha.toISOString().slice(0, 10);
+
+  if (diaServicio !== ahoraLocal().slice(0, 10)) {
+    throw new ConflictException(
+      `Este pedido es para el servicio del ${diaServicio}; solo se entrega ese día`,
+    );
+  }
+}
+
+// Pedido con sus platos, solo si su servicio es hoy
+async function ticketDelServicioDeHoy(
+  tx: Prisma.TransactionClient,
+  id_ticket: string,
+) {
+  const ticket = await tx.ticket.findUnique({
+    where: { id_ticket },
+    include: { items: true, horario: { include: { evento: true } } },
+  });
+
+  if (!ticket) {
+    throw new NotFoundException('No existe ese pedido');
+  }
+
+  exigirDiaDelServicio(ticket.horario.evento.fecha);
+  return ticket;
 }

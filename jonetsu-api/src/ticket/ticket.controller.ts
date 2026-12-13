@@ -20,6 +20,7 @@ import { AccesoActual } from '../auth/acceso.js';
 import type { Acceso } from '../auth/acceso.js';
 import { TicketService } from './ticket.service.js';
 import { CreateTicketDto } from './dto/create-ticket.dto.js';
+import { LlegadaDto, ServirDto } from './dto/en-vivo.dto.js';
 import { EntregarTicketDto } from './dto/entregar-ticket.dto.js';
 import { FiltroTicketsDto } from './dto/filtro-tickets.dto.js';
 import { ReagendarTicketDto } from './dto/reagendar-ticket.dto.js';
@@ -66,6 +67,29 @@ export class TicketController {
   @SoloAdmin()
   entregar(@Body() dto: EntregarTicketDto, @Usuario('sub') id_admin: string) {
     return this.ticketService.entregar(dto, id_admin);
+  }
+
+  // PATCH /tickets/:id/llegada  (admin, pantalla En vivo)
+  @Patch(':id/llegada')
+  @SoloAdmin()
+  marcarLlegada(
+    @Param('id', idValido) id: string,
+    @Body() dto: LlegadaDto,
+    @Usuario('sub') id_admin: string,
+  ) {
+    return this.ticketService.marcarLlegada(id, dto, id_admin);
+  }
+
+  // PATCH /tickets/:id/items/:id_item  (admin: la cocina tacha lo servido)
+  @Patch(':id/items/:id_item')
+  @SoloAdmin()
+  servir(
+    @Param('id', idValido) id: string,
+    @Param('id_item', idValido) id_item: string,
+    @Body() dto: ServirDto,
+    @Usuario('sub') id_admin: string,
+  ) {
+    return this.ticketService.servir(id, id_item, dto, id_admin);
   }
 
   // PATCH /tickets/:id/reactivar  (admin)

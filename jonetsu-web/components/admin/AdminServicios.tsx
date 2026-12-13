@@ -100,7 +100,7 @@ export default function AdminServicios() {
       const guardado = editando
         ? await actualizarEvento(editando.id_evento, datos)
         : await crearEvento(datos as { nombre: string; descripcion: string; fecha: string });
-      let aviso = editando ? `«${guardado.nombre}» actualizado.` : `«${guardado.nombre}» creado. Ahora agrégale horarios y cupos.`;
+      let aviso = editando ? `«${guardado.nombre}» actualizado.` : `«${guardado.nombre}» creado con sus horarios de 6:00 a 8:00 pm, cada 30 minutos. Ahora asígnale los platos.`;
       if (imagen) {
         try {
           await subirImagenEvento(guardado.id_evento, imagen);

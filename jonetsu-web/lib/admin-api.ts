@@ -48,12 +48,14 @@ export type EstadoTicketAdmin =
 export type TicketAdmin = {
   id_ticket: string;
   id_user: string;
+  id_horario: string;
   codigo_acceso: string;
   estado: EstadoTicketAdmin;
   total: number | string;
   created_at: string;
   expira_en: string;
   asistio: boolean;
+  llego_en: string | null; // cuándo llegó (pantalla En vivo)
   notas: string | null;
   user: { id_user: string; nombre: string; apellido: string };
   horario: {
@@ -62,9 +64,11 @@ export type TicketAdmin = {
   };
   items: {
     id_item: string;
+    id_producto: string;
     cantidad: number;
+    servidos: number; // cuántos ya tachó la cocina
     precio_unitario: number | string;
-    producto: { nombre: string };
+    producto: { nombre: string; imagen_url: string | null };
   }[];
 };
 
@@ -173,9 +177,16 @@ export const cambiarCupo = (id: string, id_producto: string, cupo_total: number)
 export const quitarCupo = (id: string, id_producto: string) =>
   api(`/horarios/${id}/productos/${id_producto}`, { method: "DELETE" });
 
-export const obtenerTickets = () => api<TicketAdmin[]>("/tickets");
+// Con id_evento, solo los pedidos de ese servicio (pantalla En vivo)
+export const obtenerTickets = (id_evento?: string) =>
+  api<TicketAdmin[]>(id_evento ? `/tickets?id_evento=${encodeURIComponent(id_evento)}` : "/tickets");
 export const entregarTicket = (codigo_acceso: string) =>
   api<TicketAdmin>("/tickets/entregar", json("PATCH", { codigo_acceso }));
+// Pantalla En vivo: el cliente llegó / la cocina tacha lo servido
+export const marcarLlegada = (id: string, llego: boolean) =>
+  api<{ llego_en: string | null; estado: EstadoTicketAdmin }>(`/tickets/${id}/llegada`, json("PATCH", { llego }));
+export const servirPlato = (id: string, id_item: string, servidos: number) =>
+  api<{ estado: EstadoTicketAdmin }>(`/tickets/${id}/items/${id_item}`, json("PATCH", { servidos }));
 export const cancelarTicket = (id: string) =>
   api(`/tickets/${id}`, json("PATCH", { estado: "cancelado" }));
 export const guardarNotasTicket = (id: string, notas: string) =>
@@ -194,5 +205,7 @@ export const crearUsuario = (datos: DatosUsuario) =>
   api<UsuarioAdmin>("/users", json("POST", datos));
 export const actualizarUsuario = (id: string, datos: Partial<DatosUsuario>) =>
   api<UsuarioAdmin>(`/users/${id}`, json("PATCH", datos));
+export const cambiarRol = (id: string, rol: "cliente" | "admin") =>
+  api<UsuarioAdmin>(`/users/${id}/rol`, json("PATCH", { rol }));
 export const desactivarUsuario = (id: string) =>
   api(`/users/${id}`, { method: "DELETE" });

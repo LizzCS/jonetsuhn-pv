@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import {
-  cancelarTicket, comprobantePago, entregarTicket, guardarNotasTicket, obtenerPagosTicket,
+  cancelarTicket, comprobantePago, guardarNotasTicket, obtenerPagosTicket,
   obtenerTickets, obtenerUsuarios, reenviarCorreoTicket, verificarPago,
   type EstadoTicketAdmin, type PagoAdmin, type TicketAdmin, type UsuarioAdmin,
 } from "@/lib/admin-api";
 import { Aviso, EVENTO_POR_REVISAR, focus, boton, botonBorde, botonPeligro, campo, Encabezado, Filtros, Insignia, mensajeError, Vacio } from "./AdminUI";
 import { hora12 } from "@/lib/api";
+import { useSearchParams } from "next/navigation";
 
 type Filtro = EstadoTicketAdmin | "activos" | "todos";
 
@@ -40,13 +41,6 @@ const etiquetasPago: Record<PagoAdmin["estado"], string> = {
   reembolsado: "Reembolsado",
 };
 
-// Mismas reglas que el API: acepta "k7m2qx9p", "K7M2 QX9P", "k7m2-qx9p"…
-const CODIGO_FORMATO = /^[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}$/;
-function normalizarCodigo(valor: string) {
-  const limpio = valor.toUpperCase().replace(/[^0-9A-Z]/g, "");
-  return limpio.length === 8 ? `${limpio.slice(0, 4)}-${limpio.slice(4)}` : limpio;
-}
-
 function moneda(n: number | string) {
   return `L ${Number(n).toLocaleString("es-HN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
@@ -56,13 +50,14 @@ type Avisar = (tipo: "ok" | "error", texto: string) => void;
 export default function AdminTickets() {
   const [tickets, setTickets] = useState<TicketAdmin[]>([]);
   const [usuarios, setUsuarios] = useState<UsuarioAdmin[]>([]);
-  const [busqueda, setBusqueda] = useState("");
-  const [estado, setEstado] = useState<Filtro>("activos");
+  // ?q=CODIGO llega desde la pantalla En vivo para revisar un pedido
+  const params = useSearchParams();
+  const [busqueda, setBusqueda] = useState(params.get("q") ?? "");
+  const [estado, setEstado] = useState<Filtro>(busqueda ? "todos" : "activos");
+  const [servicio, setServicio] = useState(""); // "" = todos los servicios
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
   const [mensaje, setMensaje] = useState("");
-  const [codigo, setCodigo] = useState("");
-  const [entregando, setEntregando] = useState(false);
 
   const cargar = useCallback(async () => {
     const [t, u] = await Promise.allSettled([obtenerTickets(), obtenerUsuarios()]);
@@ -96,33 +91,6 @@ export default function AdminTickets() {
     finally { setCargando(false); }
   }
 
-  async function entregar(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const normalizado = normalizarCodigo(codigo);
-    if (!normalizado) return;
-    setError(""); setMensaje("");
-    if (!CODIGO_FORMATO.test(normalizado)) {
-      setError("Ese código no es válido. Tiene 8 letras y números (por ejemplo K7M2-QX9P) y nunca usa 0, 1, I, L ni O.");
-      return;
-    }
-    setEntregando(true);
-    try {
-      await entregarTicket(normalizado);
-      // Dice a quién y qué entregar, con los datos que ya tiene la lista
-      const t = tickets.find((x) => x.codigo_acceso === normalizado);
-      const platos = t?.items.map((i) => `${i.cantidad} × ${i.producto.nombre}`).join(", ");
-      setMensaje(t
-        ? `Pedido ${normalizado} entregado a ${t.user?.nombre ?? ""} ${t.user?.apellido ?? ""}: ${platos}.`
-        : `Pedido ${normalizado} entregado.`);
-      setCodigo("");
-      await cargar();
-    } catch (err) {
-      setError(mensajeError(err, "No se pudo entregar el pedido."));
-    } finally {
-      setEntregando(false);
-    }
-  }
-
   // Mantiene al día el contador rojo de la pestaña Pedidos
   useEffect(() => {
     if (cargando && tickets.length === 0) return;
@@ -131,15 +99,26 @@ export default function AdminTickets() {
   }, [tickets, cargando]);
 
   const usuariosPorId = useMemo(() => new Map(usuarios.map((u) => [u.id_user, u])), [usuarios]);
+  // Servicios que tienen pedidos, del más reciente al más antiguo
+  const servicios = useMemo(() => {
+    const m = new Map<string, { nombre: string; fecha: string }>();
+    for (const t of tickets) m.set(t.horario.evento.id_evento, { nombre: t.horario.evento.nombre, fecha: t.horario.evento.fecha.slice(0, 10) });
+    return [...m.entries()].sort((a, b) => b[1].fecha.localeCompare(a[1].fecha));
+  }, [tickets]);
+  const delServicio = useMemo(
+    () => (servicio ? tickets.filter((t) => t.horario.evento.id_evento === servicio) : tickets),
+    [tickets, servicio],
+  );
+
   const conteo = useMemo(() => {
     const c: Record<string, number> = {};
-    for (const t of tickets) c[t.estado] = (c[t.estado] ?? 0) + 1;
+    for (const t of delServicio) c[t.estado] = (c[t.estado] ?? 0) + 1;
     return c;
-  }, [tickets]);
+  }, [delServicio]);
 
   const filtrados = useMemo(() => {
     const q = busqueda.trim().toLocaleLowerCase();
-    return tickets.filter((t) => {
+    return delServicio.filter((t) => {
       const u = usuariosPorId.get(t.id_user);
       const texto = [t.codigo_acceso, t.user?.nombre, t.user?.apellido, u?.email, u?.telefono, t.horario?.evento?.nombre]
         .join(" ").toLocaleLowerCase();
@@ -149,43 +128,32 @@ export default function AdminTickets() {
       prioridad[a.estado] - prioridad[b.estado]
       || (a.horario?.evento?.fecha ?? "").localeCompare(b.horario?.evento?.fecha ?? "")
       || (a.horario?.hora ?? "").localeCompare(b.horario?.hora ?? ""));
-  }, [tickets, usuariosPorId, busqueda, estado]);
+  }, [delServicio, usuariosPorId, busqueda, estado]);
 
   return (
     <section className="grid gap-6">
-      <Encabezado titulo="Pedidos" descripcion="Revisa comprobantes de pago, entrega pedidos con su código y da seguimiento a cada reservación.">
+      <Encabezado titulo="Pedidos" descripcion="Revisa los comprobantes de pago y da seguimiento a cada reservación. Las entregas se marcan en En vivo.">
         <button type="button" className={botonBorde} disabled={cargando} onClick={actualizar}>{cargando ? "Actualizando…" : "↻ Actualizar"}</button>
       </Encabezado>
-
-      <form onSubmit={entregar} className="grid gap-3 rounded-2xl bg-ink p-5 text-paper sm:grid-cols-[1fr_auto] sm:items-end sm:p-6">
-        <label className="grid gap-2 text-sm font-medium">
-          Entregar pedido con el código del cliente
-          <input
-            className={`${campo} font-mono uppercase tracking-widest text-ink`}
-            placeholder="K7M2-QX9P"
-            autoComplete="off"
-            spellCheck={false}
-            value={codigo}
-            onChange={(e) => setCodigo(e.target.value)}
-          />
-        </label>
-        <button className="rounded-full bg-sun px-6 py-3 text-sm font-medium text-paper transition hover:bg-sun/85 disabled:opacity-60" disabled={entregando || !codigo.trim()}>
-          {entregando ? "Validando…" : "Validar y entregar"}
-        </button>
-      </form>
 
       {error && <Aviso onCerrar={() => setError("")}>{error}</Aviso>}
       {mensaje && <Aviso tipo="ok" onCerrar={() => setMensaje("")}>{mensaje}</Aviso>}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Filtros etiqueta="Filtrar por estado" valor={estado} onCambio={setEstado} opciones={[
-          { id: "activos", nombre: "Por atender", total: tickets.filter((t) => esActivo(t.estado)).length },
+          { id: "activos", nombre: "Por atender", total: delServicio.filter((t) => esActivo(t.estado)).length },
           ...(Object.keys(etiquetas) as EstadoTicketAdmin[]).map((clave) => ({
             id: clave, nombre: etiquetas[clave], total: conteo[clave] ?? 0, resaltar: clave === "pago_en_revision" && !!conteo[clave],
           })),
-          { id: "todos", nombre: "Todos", total: tickets.length },
+          { id: "todos", nombre: "Todos", total: delServicio.length },
         ]} />
-        <input type="search" aria-label="Buscar pedidos" className={`${campo} sm:max-w-xs`} placeholder="Nombre, correo, código…" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+        <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+          <select aria-label="Servicio" className={`${campo} sm:w-64`} value={servicio} onChange={(e) => setServicio(e.target.value)}>
+            <option value="">Todos los servicios</option>
+            {servicios.map(([id, s]) => <option key={id} value={id}>{s.fecha} · {s.nombre}</option>)}
+          </select>
+          <input type="search" aria-label="Buscar pedidos" className={`${campo} sm:w-64`} placeholder="Nombre, correo, código…" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+        </div>
       </div>
 
       {cargando && tickets.length === 0 ? <p role="status">Cargando pedidos…</p> : filtrados.length === 0 ? (
@@ -261,7 +229,7 @@ function TicketFila({ ticket: t, usuario, avisar, recargar }: {
 
   return (
     <details open={abierto} onToggle={(e) => setAbierto(e.currentTarget.open)}
-      className={`group rounded-2xl border p-5 open:bg-mist/5 ${t.estado === "pago_en_revision" ? "border-sun/40" : "border-ink/15"}`}>
+      className={`group rounded-2xl border border-ink/15 p-5 open:bg-mist/5 ${t.estado === "pago_en_revision" ? "border-l-4 border-l-sun" : ""}`}>
       <summary className="grid cursor-pointer list-none gap-3 sm:grid-cols-[1.2fr_1fr_auto] sm:items-center [&::-webkit-details-marker]:hidden">
         <div>
           <p className="font-mono text-lg tracking-wider">{t.codigo_acceso}</p>

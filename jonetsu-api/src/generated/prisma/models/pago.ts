@@ -587,10 +587,6 @@ export type Enumestado_pagoFieldUpdateOperationsInput = {
   set?: $Enums.estado_pago
 }
 
-export type NullableDateTimeFieldUpdateOperationsInput = {
-  set?: Date | string | null
-}
-
 export type pagoCreateWithoutVerificadorInput = {
   id_pago?: string
   monto: runtime.Decimal | runtime.DecimalJsLike | number | string

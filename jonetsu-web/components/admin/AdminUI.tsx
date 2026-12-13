@@ -37,7 +37,7 @@ export function Insignia({ children, tono = "neutro" }: { children: ReactNode; t
   const tonos = {
     neutro: "bg-mist/20 text-ink",
     alerta: "bg-sun/15 text-sun",
-    exito: "bg-emerald-100 text-emerald-800",
+    exito: "bg-exito-fondo text-exito",
     oscuro: "bg-ink text-paper",
   };
   return <span className={`inline-block whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium ${tonos[tono]}`}>{children}</span>;

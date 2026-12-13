@@ -15,6 +15,21 @@
   --sun: #f0311f;
   --paper: #ffffff;
   --mist: #759ead;
+  --exito: #065f46;
+  --exito-fondo: #d1fae5;
+}
+
+/* Solo el panel de administración va en oscuro: dentro de él se
+   invierten la tinta y el papel. El resto del sitio conserva sus colores. */
+[data-panel] {
+  --ink: #f4f4f4;
+  --paper: #0d0d0d;
+  --mist: #8fb3c2;
+  --exito: #6ee7b7;
+  --exito-fondo: rgb(16 185 129 / 0.16);
+  color-scheme: dark;
+  background: var(--paper);
+  color: var(--ink);
 }
 
 @theme inline {
@@ -22,6 +37,8 @@
   --color-sun: var(--sun);
   --color-paper: var(--paper);
   --color-mist: var(--mist);
+  --color-exito: var(--exito);
+  --color-exito-fondo: var(--exito-fondo);
   --font-sans: var(--font-inter), system-ui, sans-serif;
   --font-display: "Montier", var(--font-marcellus), Georgia, serif;
 }

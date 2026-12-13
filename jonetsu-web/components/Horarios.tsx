@@ -6,9 +6,12 @@ import ImageSlot from "./ImageSlot";
 import Reveal from "./Reveal";
 import FechaCalendario from "./FechaCalendario";
 import LetrasMascara from "./efectos/LetrasMascara";
+import EnVivo from "./EnVivo";
+import { useSondeo } from "@/lib/useSondeo";
 import {
   aHorarioResumen,
   esBebida,
+  getEvento,
   imagenProducto,
   soloFecha,
   type EventoApi,
@@ -22,7 +25,13 @@ const h2 = "font-display text-[clamp(1.5rem,4vw,1.875rem)] font-normal";
 
 const dinero = (n: number) => `L ${n.toFixed(2)}`;
 
-export default function Horarios({ evento }: { evento: EventoApi }) {
+export default function Horarios({ evento: inicial }: { evento: EventoApi }) {
+  // Los cupos se revisan solos: si alguien más reserva, se ve aquí al momento
+  const [evento, setEvento] = useState(inicial);
+  useSondeo(async () => setEvento(await getEvento(inicial.id_evento)), 10_000, {
+    alMostrar: true, // al regresar de elegir platos, los cupos ya vienen al día
+  });
+
   const horarios = evento.horarios.map((h) => ({
     ...aHorarioResumen(h),
     productos: h.productos,
@@ -31,7 +40,9 @@ export default function Horarios({ evento }: { evento: EventoApi }) {
 
   // Viene elegido el primer horario con cupo (si solo hay uno, ya está listo)
   const [horarioId, setHorarioId] = useState(reservables[0]?.id ?? "");
-  const horario = reservables.find((h) => h.id === horarioId);
+  // Sin elección todavía (p. ej. no había cupos y se abrieron): el primero libre
+  const horario =
+    reservables.find((h) => h.id === horarioId) ?? (horarioId ? undefined : reservables[0]);
 
   const iso = soloFecha(evento.fecha);
   const fecha = partesFecha(iso);
@@ -85,9 +96,12 @@ export default function Horarios({ evento }: { evento: EventoApi }) {
       <div className="mx-auto grid max-w-6xl gap-x-14 gap-y-12 px-6 py-14 sm:py-20 lg:grid-cols-[1fr_20rem]">
         {/* 2. Horarios como boletos */}
         <section aria-labelledby="horarios-titulo" className="lg:col-start-1">
-          <h2 id="horarios-titulo" className={h2}>
-            Elige tu horario
-          </h2>
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <h2 id="horarios-titulo" className={h2}>
+              Elige tu horario
+            </h2>
+            {horarios.length > 0 && <EnVivo />}
+          </div>
 
           {horarios.length === 0 ? (
             <p className="mt-6 text-lg text-ink/70">

@@ -6,6 +6,9 @@ import ImageSlot from "./ImageSlot";
 import Reveal from "./Reveal";
 import { formatFecha, partesFecha, quedanPocos, type Servicio } from "@/lib/data";
 import FechaCalendario from "./FechaCalendario";
+import EnVivo from "./EnVivo";
+import { getServicios } from "@/lib/api";
+import { useSondeo } from "@/lib/useSondeo";
 import { INSTAGRAM, WHATSAPP } from "@/lib/contenido";
 
 type Estado = "abierto" | "ultimos" | "agotado" | "pronto";
@@ -39,10 +42,13 @@ const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sun";
 
 export default function ServiciosLista({
-  servicios,
+  servicios: inicial,
 }: {
   servicios: Servicio[];
 }) {
+  // Llegan del servidor y se refrescan solos para ver los cupos al día
+  const [servicios, setServicios] = useState(inicial);
+  useSondeo(async () => setServicios(await getServicios()), 20_000, { alMostrar: true });
   const [abierto, setAbierto] = useState(false);
   const [desde, setDesde] = useState("");
   const [hasta, setHasta] = useState("");
@@ -80,6 +86,7 @@ export default function ServiciosLista({
             Próximos servicios
           </h2>
           {rango && <p className="mt-2 text-lg text-ink/70">{rango}</p>}
+          {visibles.length > 0 && <EnVivo className="mt-3" />}
         </div>
 
         <button

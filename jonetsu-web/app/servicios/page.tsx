@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import PageHeader from "@/components/PageHeader";
+import ServiciosHeader from "@/components/ServiciosHeader";
 import ServiciosLista from "@/components/ServiciosLista";
 import { getServicios } from "@/lib/api";
 
@@ -28,7 +28,7 @@ function AvisoError({ mensaje }: { mensaje: string }) {
 export default function ServiciosPage() {
   return (
     <>
-      <PageHeader />
+      <ServiciosHeader />
       <Suspense
         fallback={
           <p className="py-20 text-center text-lg text-ink/60">

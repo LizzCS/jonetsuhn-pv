@@ -186,7 +186,7 @@ export default function AdminMenu() {
             )}
           </div>
 
-          <Area label="Descripción" placeholder="Ingredientes o detalles que ayuden al cliente a elegir" value={form.descripcion} maxLength={500} onChange={(e) => setForm({ ...form, descripcion: e.target.value })} />
+          <Area label="Descripción" placeholder="Ingredientes o detalles que ayuden al cliente a elegir" value={form.descripcion} maxLength={1000} onChange={(e) => setForm({ ...form, descripcion: e.target.value })} />
           <FotoInput key={reinicioFoto} onChange={setImagen} onOcupado={setProcesandoFoto} actual={editando?.imagen_url ? `${imagenProducto(editando.id_producto)}?v=${versionImagen}` : null} />
           <button disabled={guardando || procesandoFoto} className={`${boton} w-fit`}>{procesandoFoto ? "Preparando foto…" : guardando ? "Guardando…" : editando ? "Guardar cambios" : "Agregar al menú"}</button>
         </form>

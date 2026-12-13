@@ -74,10 +74,21 @@ export function Campo({ label, ayuda, error, extra, ...props }: CampoProps) {
   );
 }
 
+// Con maxLength muestra cuántos caracteres van, para que un texto pegado
+// no se corte sin que nadie lo note
 export function Area({ label, ...props }: { label: string } & TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const largo = typeof props.value === "string" ? props.value.length : null;
+  const cerca = largo !== null && props.maxLength !== undefined && largo >= props.maxLength * 0.9;
   return (
     <label className="grid gap-2 text-sm font-medium">
-      {label}
+      <span className="flex items-baseline justify-between gap-3">
+        {label}
+        {largo !== null && props.maxLength !== undefined && (
+          <span aria-live="polite" className={`text-xs font-normal tabular-nums ${cerca ? "text-sun" : "text-ink/50"}`}>
+            {largo} / {props.maxLength}
+          </span>
+        )}
+      </span>
       <textarea {...props} className={`${campo} min-h-28 resize-y ${props.className ?? ""}`} />
     </label>
   );

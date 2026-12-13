@@ -16,7 +16,10 @@ export type Sesion = {
 
 const KEY = "jonetsu-sesion";
 const oyentes = new Set<() => void>();
-let cache: { raw: string | null; valor: Sesion | null } = { raw: null, valor: null };
+let cache: { raw: string | null; valor: Sesion | null } = {
+  raw: null,
+  valor: null,
+};
 
 function leer(): Sesion | null {
   try {
@@ -41,22 +44,62 @@ function avisar() {
   oyentes.forEach((cb) => cb());
 }
 
-export function guardarSesion(s: Sesion) {
+// La cookie de sesión del API es una sola para todas las pestañas, pero estos
+// datos son de cada pestaña. Si alguien entra o sale de una cuenta en una
+// pestaña, se avisa a las demás para que revisen con el API quién es ahora
+// (ver useSincronizarSesion), y no sigan mostrando la cuenta anterior.
+const CANAL = "jonetsu-sesion";
+
+function avisarOtrasPestanas() {
+  try {
+    const canal = new BroadcastChannel(CANAL);
+    canal.postMessage("cambio");
+    canal.close();
+  } catch {
+    // navegador sin BroadcastChannel: cada pestaña revisa al volver a ella
+  }
+}
+
+export function alCambiarEnOtraPestana(cb: () => void) {
+  let canal: BroadcastChannel;
+  try {
+    canal = new BroadcastChannel(CANAL);
+  } catch {
+    return () => {};
+  }
+  canal.onmessage = cb;
+  return () => canal.close();
+}
+
+type Opciones = { avisarOtras?: boolean };
+
+export function guardarSesion(
+  s: Sesion,
+  { avisarOtras = true }: Opciones = {},
+) {
   try {
     window.sessionStorage.setItem(KEY, JSON.stringify(s));
   } catch {
     // sin almacenamiento disponible: la sesión no persiste
   }
   avisar();
+  // Solo una cuenta cambia la cookie; un invitado no afecta a otras pestañas
+  if (avisarOtras && s.tipo === "cliente") avisarOtrasPestanas();
 }
 
-export function cerrarSesion() {
+export function cerrarSesion({ avisarOtras = true }: Opciones = {}) {
   try {
     window.sessionStorage.removeItem(KEY);
   } catch {
     // nada que borrar
   }
   avisar();
+  if (avisarOtras) avisarOtrasPestanas();
+}
+
+// Lectura directa (fuera de React)
+export function sesionActual() {
+  return leer();
 }
 
 export function useSesion() {

@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
-import { api, ApiError, aSesion, type UsuarioApi } from "@/lib/api";
-import { cerrarSesion, guardarSesion } from "@/lib/session";
+import { api, ApiError, aSesion, logout, type UsuarioApi } from "@/lib/api";
+import { cerrarSesion, guardarSesion, useSesion } from "@/lib/session";
 import { botonBorde, EVENTO_POR_REVISAR, focus } from "./AdminUI";
 
 const enlaces = [
@@ -14,13 +14,17 @@ const enlaces = [
   { href: "/admin/menu", nombre: "Menú", detalle: "Platos y precios" },
 ];
 
-type Perfil = { sub: string; role: string };
+type Perfil = { sub: string; email: string; role: string };
 
 export default function AdminShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [estado, setEstado] = useState<"cargando" | "admin" | "denegado">("cargando");
   const [porRevisar, setPorRevisar] = useState(0);
+  // Correo de la cuenta que tiene la sesión cuando no es admin
+  const [otraCuenta, setOtraCuenta] = useState<string | null>(null);
+  const [saliendo, setSaliendo] = useState(false);
+  const sesion = useSesion();
 
   // Pagos esperando revisión: se muestran en la pestaña Pedidos desde
   // cualquier sección. Se actualiza al cambiar de sección.
@@ -47,13 +51,15 @@ export default function AdminShell({ children }: { children: ReactNode }) {
       .then(async (perfil) => {
         if (!activo) return;
         if (perfil.role !== "admin") {
+          setOtraCuenta(perfil.email);
           setEstado("denegado");
           return;
         }
         // Recupera la información visible de la sesión al abrir otra pestaña.
         const usuario = await api<UsuarioApi>(`/users/${perfil.sub}`);
         if (!activo) return;
-        guardarSesion(aSesion(usuario));
+        // Solo recupera los datos: la cuenta no cambió, no hay que avisar a otras pestañas
+        guardarSesion(aSesion(usuario), { avisarOtras: false });
         setEstado("admin");
       })
       .catch((error: unknown) => {
@@ -71,12 +77,42 @@ export default function AdminShell({ children }: { children: ReactNode }) {
   if (estado === "cargando") {
     return <main className="mx-auto min-h-[60vh] max-w-6xl px-6 py-20" role="status">Verificando acceso administrativo…</main>;
   }
-  if (estado === "denegado") {
+  // Si en otra pestaña se entra con otra cuenta (o se cierra sesión), la
+  // sesión de esta cambia sola (useSincronizarSesion) y el panel se cierra.
+  const cambioDeCuenta = estado === "admin" && sesion?.rol !== "admin";
+  if (estado === "denegado" || cambioDeCuenta) {
+    const correo = cambioDeCuenta ? sesion?.email : otraCuenta;
     return (
       <main className="mx-auto min-h-[60vh] max-w-xl px-6 py-20">
         <h1 className="font-display text-3xl">Acceso restringido</h1>
-        <p className="mt-4 text-ink/70">Esta sección requiere una sesión de administrador activa.</p>
-        <Link className={`${botonBorde} mt-6 inline-block`} href="/">Volver al inicio</Link>
+        {correo ? (
+          <>
+            <p className="mt-4 text-ink/70">
+              Ahora la sesión de este navegador es de <strong className="font-medium text-ink">{correo}</strong>, que no es una cuenta de administrador.
+            </p>
+            <p className="mt-3 text-ink/70">
+              Suele pasar al iniciar sesión con otra cuenta en otra pestaña: todas las pestañas comparten la misma sesión.
+            </p>
+          </>
+        ) : (
+          <p className="mt-4 text-ink/70">Esta sección requiere una sesión de administrador activa.</p>
+        )}
+        <div className="mt-6 flex flex-wrap gap-3">
+          <button
+            type="button"
+            disabled={saliendo}
+            onClick={async () => {
+              setSaliendo(true);
+              await logout().catch(() => {});
+              cerrarSesion();
+              router.push("/login?modo=login&siguiente=%2Fadmin%2Fservicios");
+            }}
+            className={`rounded-full bg-ink px-5 py-2.5 text-sm font-medium text-paper transition-colors hover:bg-sun disabled:opacity-60 ${focus}`}
+          >
+            {saliendo ? "Cerrando sesión…" : "Entrar como administrador"}
+          </button>
+          <Link className={botonBorde} href="/">Volver al inicio</Link>
+        </div>
       </main>
     );
   }

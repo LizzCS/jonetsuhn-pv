@@ -64,4 +64,5 @@ export const LIMITE_POR_MINUTO = {
   verificar: 10, // escribir un código
   login: 10,
   pedidos: 10, // crear pedidos y subir comprobantes
+  chat: 15, // mensajes al asistente (cada uno pone a trabajar al modelo)
 };

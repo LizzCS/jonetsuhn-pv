@@ -52,7 +52,7 @@ function mensajeCarga(e: unknown) {
   if (e instanceof ApiError && (e.status === 404 || e.status === 403))
     return "No encontramos este pedido.";
   if (e instanceof ApiError && e.status === 401)
-    return "Entra con tu correo para ver este pedido.";
+    return "Inicia sesión para ver este pedido.";
   return e instanceof Error ? e.message : "No se pudo cargar el pedido.";
 }
 

@@ -500,7 +500,7 @@ function Pedidos() {
         </div>
       )}
 
-      {/* 6. Entrar con el correo sin perder lo elegido */}
+      {/* 6. Iniciar sesión sin perder lo elegido */}
       <dialog
         ref={dialogo}
         aria-labelledby="acceso-titulo"
@@ -513,14 +513,14 @@ function Pedidos() {
             {sesionVencida ? "Tu sesión venció" : "Un paso más para confirmar"}
           </h2>
           <p className="mt-2 text-base leading-relaxed text-ink/70">
-            Guardamos lo que elegiste. Entra con tu correo (te mandamos un código, sin
-            contraseñas) y vuelves aquí mismo.
+            Guardamos lo que elegiste. Inicia sesión con tu correo y vuelves aquí mismo.
+            Si no tienes contraseña, te mandamos un código.
           </p>
           <Link
             href={conSiguiente("/login", aqui)}
             className={`mt-6 grid h-12 place-items-center rounded-full bg-ink font-medium text-paper transition-colors hover:bg-sun ${focus}`}
           >
-            Entrar con mi correo
+            Iniciar sesión para confirmar
           </Link>
           <form method="dialog" className="mt-4 text-center">
             <button className={`text-sm text-ink/50 hover:text-ink ${focus}`}>Seguir eligiendo</button>

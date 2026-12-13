@@ -1,407 +1,257 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
-import { Box, Button, GlobalStyles, Grid, Typography } from "@mui/material";
-import { Inter, Marcellus } from "next/font/google";
-import { imagenProducto, type EventoApi } from "@/lib/api";
-import { useRouter } from "next/navigation";
-const inter = Inter({ subsets: ["latin"], display: "swap" });
+import ImageSlot from "./ImageSlot";
+import Reveal from "./Reveal";
+import FechaCalendario from "./FechaCalendario";
+import LetrasMascara from "./efectos/LetrasMascara";
+import {
+  aHorarioResumen,
+  esBebida,
+  imagenProducto,
+  soloFecha,
+  type EventoApi,
+} from "@/lib/api";
+import { formatFecha, partesFecha, quedanPocos } from "@/lib/data";
 
-const marcellus = Marcellus({
-  subsets: ["latin"],
-  weight: "400",
-  display: "swap",
-});
+const focus =
+  "focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sun";
 
-function formatearHora(valor: string): string {
-  const fecha = new Date(valor);
+const h2 = "font-display text-[clamp(1.5rem,4vw,1.875rem)] font-normal";
 
-  const horas = fecha.getUTCHours();
-  const minutos = fecha.getUTCMinutes();
-
-  const periodo = horas >= 12 ? "pm" : "am";
-  const hora12 = horas % 12 || 12;
-
-  return minutos === 0
-    ? `${hora12}${periodo}`
-    : `${hora12}:${String(minutos).padStart(2, "0")}${periodo}`;
-}
-
-function formatearRangoHorario(rango: string): string {
-  // Si viene como una fecha ISO individual
-  if (rango.includes("T")) {
-    return formatearHora(rango);
-  }
-
-  // Si viene como "10:00 - 12:00"
-  const [inicio, fin] = rango.split(" - ");
-
-  if (!inicio || !fin) return rango;
-
-  const convertir = (hora: string) => {
-    const [h, m] = hora.split(":").map(Number);
-    const periodo = h >= 12 ? "pm" : "am";
-    const hora12 = h % 12 || 12;
-
-    return m === 0
-      ? `${hora12}${periodo}`
-      : `${hora12}:${String(m).padStart(2, "0")}${periodo}`;
-  };
-
-  return `${convertir(inicio)} - ${convertir(fin)}`;
-}
-
-const RED = "#D42A1B";
-const SUN = "#EE3124";
-const LINE = "#E2E2E2";
-const SOFT = "#F6F6F6";
-const MUTED = "#6B6B6B";
-const TEXT_SOFT = "#4A4A4A";
-
-const titulo = {
-  fontFamily: marcellus.style.fontFamily,
-  fontWeight: 400,
-  margin: 0,
-};
+const dinero = (n: number) => `L ${n.toFixed(2)}`;
 
 export default function Horarios({ evento }: { evento: EventoApi }) {
-  const [horarioId, setHorarioId] = useState(
-    evento.horarios[0]?.id_horario ?? "",
-  );
-  const router = useRouter();
-  const [cantidades, setCantidades] = useState<Record<string, number>>({});
+  const horarios = evento.horarios.map((h) => ({
+    ...aHorarioResumen(h),
+    productos: h.productos,
+  }));
+  const reservables = horarios.filter((h) => h.abierto && h.disponibles > 0);
 
-  const horario = evento.horarios.find((h) => h.id_horario === horarioId);
+  // Viene elegido el primer horario con cupo (si solo hay uno, ya está listo)
+  const [horarioId, setHorarioId] = useState(reservables[0]?.id ?? "");
+  const horario = reservables.find((h) => h.id === horarioId);
 
-  const total = Object.values(cantidades).reduce((a, b) => a + b, 0);
+  const iso = soloFecha(evento.fecha);
+  const fecha = partesFecha(iso);
+  const fechaLarga = `${fecha.semana} ${formatFecha(iso)}`;
+  const destino = horario
+    ? `/pedido?servicio=${evento.id_evento}&horario=${horario.id}`
+    : null;
 
-  const platosDisponibles =
-    horario?.productos.reduce(
-      (sum, producto) => sum + producto.disponibles,
-      0,
-    ) ?? 0;
-
-  const restantes = Math.max(0, platosDisponibles - total);
-
-  // Cambiar de horario y reiniciar las cantidades
-  const elegirHorario = (id: string) => {
-    setHorarioId(id);
-    setCantidades({});
-  };
+  // Platos primero; las bebidas al final
+  const productos = horario
+    ? [...horario.productos].sort(
+        (a, b) => Number(esBebida(a.categoria)) - Number(esBebida(b.categoria)),
+      )
+    : [];
 
   return (
-    <main className={inter.className}>
-      <GlobalStyles
-        styles={{
-          "html, body": {
-            backgroundColor: "#fff",
-            margin: 0,
-          },
-        }}
-      />
-
-      <Box
-        sx={{
-          minHeight: "100vh",
-          bgcolor: "#fff",
-          color: "#000",
-          px: 3,
-          py: { xs: 5, md: 8 },
-        }}
-      >
-        <Box sx={{ maxWidth: 1120, mx: "auto" }}>
-          <Typography
-            component="h1"
-            sx={{
-              ...titulo,
-              fontSize: { xs: 40, md: 56 },
-              lineHeight: 1.1,
-              mb: 1,
-            }}
+    <>
+      {/* 1. Portada del servicio (fondo liso: la foto pierde calidad al estirarla) */}
+      <section className="bg-ink text-paper">
+        <div className="mx-auto max-w-6xl px-6 pt-8 pb-12 sm:pt-10 sm:pb-16">
+          <Link
+            href="/servicios"
+            className={`inline-flex items-center gap-2 text-base text-paper/75 transition-colors hover:text-paper ${focus}`}
           >
-            Horarios de servicio
-          </Typography>
+            <span aria-hidden="true">←</span> Servicios
+          </Link>
 
-          <Typography sx={{ color: TEXT_SOFT, mb: 6 }}>
-            {evento.nombre}: elige el horario en que realizarás tu reserva.
-          </Typography>
+          <div className="mt-14 flex items-end gap-5 sm:mt-20">
+            <FechaCalendario mes={fecha.mes} dia={fecha.dia} className="aparecer shrink-0" />
+            <div className="min-w-0">
+              <h1 className="font-display text-[clamp(2.25rem,7vw,4rem)] leading-none font-normal">
+                <LetrasMascara texto={evento.nombre} retraso={100} paso={40} />
+              </h1>
+              <p className="aparecer mt-3 text-lg font-medium first-letter:uppercase" style={{ animationDelay: "400ms" }}>
+                {fechaLarga}
+              </p>
+            </div>
+          </div>
+          {evento.descripcion && (
+            <p
+              className="aparecer mt-5 flex max-w-xl items-start gap-2 text-lg leading-relaxed text-paper/85"
+              style={{ animationDelay: "550ms" }}
+            >
+              <Pin className="mt-1.5 shrink-0 text-sun" />
+              <span>{evento.descripcion}</span>
+            </p>
+          )}
+        </div>
+      </section>
 
-          <Grid container spacing={5}>
-            {/* Columna izquierda: horarios */}
-            <Grid size={{ xs: 12, md: 4 }}>
-              <Typography
-                component="h2"
-                sx={{ ...titulo, fontSize: 26, mb: 2 }}
-              >
-                Elige un Horario
-              </Typography>
+      <div className="mx-auto grid max-w-6xl gap-x-14 gap-y-12 px-6 py-14 sm:py-20 lg:grid-cols-[1fr_20rem]">
+        {/* 2. Horarios como boletos */}
+        <section aria-labelledby="horarios-titulo" className="lg:col-start-1">
+          <h2 id="horarios-titulo" className={h2}>
+            Elige tu horario
+          </h2>
 
-              <Box
-                sx={{
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 1.5,
-                }}
-              >
-                {evento.horarios.map((h) => {
-                  const disponibles = h.productos.reduce(
-                    (sum, p) => sum + p.disponibles,
-                    0,
-                  );
-
-                  const agotado = !h.abierto || disponibles <= 0;
-                  const activo = h.id_horario === horarioId;
-
-                  const restantesHorario = activo
-                    ? Math.max(0, disponibles - total)
-                    : disponibles;
-
-                  return (
-                    <Button
-                      key={h.id_horario}
-                      variant="contained"
-                      disabled={agotado}
+          {horarios.length === 0 ? (
+            <p className="mt-6 text-lg text-ink/70">
+              Aún no hay horarios para este servicio. Vuelve pronto.
+            </p>
+          ) : (
+            <ul className="mt-6 grid gap-4 sm:grid-cols-2">
+              {horarios.map((h) => {
+                const lleno = !h.abierto || h.disponibles <= 0;
+                const activo = h.id === horarioId;
+                const pocos = !lleno && quedanPocos(h.disponibles, h.total);
+                const pct = h.total > 0 ? Math.round((h.disponibles / h.total) * 100) : 0;
+                return (
+                  <li key={h.id}>
+                    <button
+                      type="button"
+                      disabled={lleno}
                       aria-pressed={activo}
-                      onClick={() => elegirHorario(h.id_horario)}
-                      sx={{
-                        display: "flex",
-                        flexDirection: "column",
-                        alignItems: "flex-start",
-                        textTransform: "none",
-                        borderRadius: 0,
-                        boxShadow: "none",
-                        minHeight: 64,
-                        px: 2.5,
-                        bgcolor: activo ? RED : "#fff",
-                        color: activo ? "#fff" : "#000",
-                        border: `1px solid ${activo ? RED : "#CFCFCF"}`,
-                        "&:hover": {
-                          bgcolor: activo ? RED : SOFT,
-                          borderColor: SUN,
-                          boxShadow: "none",
-                        },
-                        "&.Mui-disabled": {
-                          bgcolor: "#fff",
-                          color: "#9A9A9A",
-                          borderStyle: "dashed",
-                          borderColor: "#D5D5D5",
-                        },
-                      }}
+                      onClick={() => setHorarioId(h.id)}
+                      className={`group relative w-full rounded-2xl border p-5 text-left transition-all duration-200 ${focus} ${
+                        lleno
+                          ? "cursor-not-allowed border-dashed border-ink/15 text-ink/40"
+                          : activo
+                            ? "border-sun bg-sun/5 shadow-[0_0_0_3px_rgb(240_49_31/0.15)]"
+                            : "border-ink/15 hover:-translate-y-0.5 hover:border-ink/40 hover:shadow-md"
+                      }`}
                     >
-                      <span style={{ fontWeight: 600, fontSize: 17 }}>
-                        Horas: {formatearRangoHorario(h.hora)}
-                      </span>
-
-                      <span style={{ fontSize: 14 }}>
-                        {agotado
-                          ? "Agotado"
-                          : `${restantesHorario} platos restantes`}
-                      </span>
-                    </Button>
-                  );
-                })}
-
-                {evento.horarios.length === 0 && (
-                  <Typography sx={{ color: MUTED }}>
-                    No hay horarios disponibles para este servicio.
-                  </Typography>
-                )}
-              </Box>
-            </Grid>
-
-            {/* Columna derecha */}
-            <Grid size={{ xs: 12, md: 8 }}>
-              {/* Información del lugar */}
-              <Box
-                sx={{
-                  border: `1px solid ${LINE}`,
-                  bgcolor: SOFT,
-                  p: 4,
-                  mb: 4,
-                }}
-              >
-                <Typography
-                  component="h2"
-                  sx={{ ...titulo, fontSize: 26, mb: 1.5 }}
-                >
-                  Lugar de Reserva
-                </Typography>
-
-                <Typography>Jonetsu Japanese Kitchen</Typography>
-
-                <Typography sx={{ color: TEXT_SOFT }}>
-                  San Pedro Sula, Honduras
-                </Typography>
-
-                {horario ? (
-                  <>
-                    <Typography sx={{ color: MUTED, fontSize: 14, mt: 2 }}>
-                      Horario elegido:{" "}
-                      {formatearRangoHorario(horario.hora)}{" "}
-                    </Typography>
-
-                    <Typography sx={{ color: MUTED, fontSize: 14 }}>
-                      {total} platos seleccionados · {restantes} disponibles
-                    </Typography>
-                  </>
-                ) : (
-                  <Typography sx={{ color: MUTED, mt: 2 }}>
-                    Selecciona un horario para ver los platos.
-                  </Typography>
-                )}
-                <Button
-                  variant="contained"
-                  disabled={!horario}
-                  onClick={() =>
-                    router.push(
-                      `/pedido?servicio=${evento.id_evento}&horario=${horario!.id_horario}`,
-                    )
-                  }
-                  sx={{
-                    mt: 3,
-                    minHeight: 48,
-                    px: 4,
-                    textTransform: "none",
-                    fontWeight: 600,
-                    bgcolor: RED,
-                    color: "#fff",
-                    "&:hover": { bgcolor: "#B8200F" },
-                    "&.Mui-disabled": {
-                      bgcolor: "#E8E8E8",
-                      color: MUTED,
-                    },
-                  }}
-                >
-                  Confirmar Horario
-                </Button>
-              </Box>
-
-              {/* Productos disponibles */}
-              <Box>
-                <Typography
-                  component="h2"
-                  sx={{ ...titulo, fontSize: 26, mb: 2 }}
-                >
-                  Platos Disponibles
-                </Typography>
-
-                {!horario ? (
-                  <Typography sx={{ color: MUTED }}>
-                    No hay un horario seleccionado.
-                  </Typography>
-                ) : horario.productos.length === 0 ? (
-                  <Typography sx={{ color: MUTED }}>
-                    No hay platos disponibles en este horario.
-                  </Typography>
-                ) : (
-                  <Box
-                    sx={{
-                      display: "grid",
-                      gap: 2.5,
-                      gridTemplateColumns:
-                        "repeat(auto-fit, minmax(200px, 1fr))",
-                    }}
-                  >
-                    {horario.productos.map((p) => {
-                      const agotado = p.disponibles <= 0;
-
-                      return (
-                        <Box
-                          key={p.id_producto}
-                          component="article"
-                          sx={{ minWidth: 0 }}
+                      <span className="flex items-start justify-between gap-3">
+                        <span className={`font-display text-3xl ${lleno ? "line-through" : ""}`}>
+                          {h.hora}
+                        </span>
+                        <span
+                          aria-hidden="true"
+                          className={`grid size-7 shrink-0 place-items-center rounded-full border transition-colors ${
+                            activo ? "border-sun bg-sun text-paper" : "border-ink/20 text-transparent"
+                          }`}
                         >
-                          {p.imagen_url ? (
-                            <Box
-                              component="img"
-                              src={imagenProducto(p.id_producto)}
-                              alt={p.nombre}
-                              loading="lazy"
-                              sx={{
-                                display: "block",
-                                width: "100%",
-                                aspectRatio: "1 / 1",
-                                objectFit: "cover",
-                                border: `1px solid ${LINE}`,
-                                bgcolor: SOFT,
-                                mb: 1.5,
-                                ...(agotado && {
-                                  filter: "grayscale(1)",
-                                  opacity: 0.5,
-                                }),
-                              }}
-                            />
-                          ) : (
-                            // Sin imagen: la inicial del plato
-                            <Box
-                              aria-hidden
-                              sx={{
-                                aspectRatio: "1 / 1",
-                                border: `1px solid ${LINE}`,
-                                bgcolor: SOFT,
-                                display: "grid",
-                                placeItems: "center",
-                                mb: 1.5,
-                              }}
-                            >
-                              <Box
-                                sx={{
-                                  width: "62%",
-                                  aspectRatio: "1 / 1",
-                                  borderRadius: "50%",
-                                  bgcolor: agotado ? "#BDBDBD" : SUN,
-                                  color: "#fff",
-                                  display: "grid",
-                                  placeItems: "center",
-                                  fontFamily: marcellus.style.fontFamily,
-                                  fontSize: 40,
-                                }}
-                              >
-                                {p.nombre.charAt(0)}
-                              </Box>
-                            </Box>
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="m5 12 5 5 9-10" />
+                          </svg>
+                        </span>
+                      </span>
+
+                      <span className="mt-4 block border-t border-dashed border-ink/15 pt-4">
+                        <span className="flex items-center justify-between gap-3 text-sm">
+                          <span className={lleno ? "" : "text-ink/70"}>
+                            {lleno
+                              ? h.abierto ? "Agotado" : "Cerrado"
+                              : `Quedan ${h.disponibles} de ${h.total} platos`}
+                          </span>
+                          {pocos && (
+                            <span className="rounded-full bg-sun px-2 py-0.5 text-xs font-medium text-paper">
+                              Últimos cupos
+                            </span>
                           )}
+                        </span>
+                        {!lleno && (
+                          <span aria-hidden="true" className="mt-2 block h-1.5 overflow-hidden rounded-full bg-ink/10">
+                            <span
+                              className={`block h-full rounded-full ${pocos ? "bg-sun" : "bg-ink"}`}
+                              style={{ width: `${Math.max(pct, 4)}%` }}
+                            />
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
 
-                          <Typography
-                            component="h3"
-                            sx={{ ...titulo, fontSize: 22 }}
-                          >
-                            {p.nombre}
-                          </Typography>
+        {/* 3. Resumen: fijo a la derecha en computadora, después de los horarios en el celular */}
+        <aside
+          aria-label="Tu reserva"
+          className="self-start lg:sticky lg:top-24 lg:col-start-2 lg:row-span-2 lg:row-start-1"
+        >
+          <div className="rounded-2xl border border-ink/15 p-6">
+            <p className="text-sm tracking-[0.2em] text-ink/50 uppercase">Tu reserva</p>
+            <p className="mt-3 font-display text-2xl">{evento.nombre}</p>
+            <p className="mt-1 text-base text-ink/70 first-letter:uppercase">{fechaLarga}</p>
+            <p className="mt-4 flex items-baseline justify-between gap-3 border-t border-ink/10 pt-4">
+              <span className="text-base text-ink/60">Horario</span>
+              <span className={horario ? "font-display text-2xl" : "text-base text-ink/50"}>
+                {horario ? horario.hora : "Sin elegir"}
+              </span>
+            </p>
 
-                          <Typography sx={{ color: TEXT_SOFT, fontSize: 14 }}>
-                            L. {Number(p.precio).toFixed(2)}
-                          </Typography>
+            {destino ? (
+              <Link
+                href={destino}
+                className={`group mt-6 flex h-12 items-center justify-center gap-2 rounded-full bg-ink text-base font-medium text-paper transition-colors hover:bg-sun ${focus}`}
+              >
+                Elegir platos
+                <span aria-hidden="true" className="transition-transform group-hover:translate-x-1">→</span>
+              </Link>
+            ) : (
+              <p className="mt-6 grid h-12 place-items-center rounded-full bg-ink/5 text-base text-ink/50">
+                {reservables.length === 0 && horarios.length > 0 ? "Sin cupos disponibles" : "Elige un horario"}
+              </p>
+            )}
+            <p className="mt-3 text-center text-sm text-ink/50">
+              Los platos se eligen en el siguiente paso.
+            </p>
+          </div>
+        </aside>
 
-                          <Typography
-                            sx={{
-                              color: agotado ? RED : MUTED,
-                              fontSize: 14,
-                              mb: 1.5,
-                            }}
-                          >
-                            {agotado
-                              ? "Agotado"
-                              : `${p.disponibles} disponibles`}
-                          </Typography>
+        {/* 4. Vista previa de lo que se sirve */}
+        {horario && productos.length > 0 && (
+          <section aria-labelledby="platos-titulo" className="lg:col-start-1">
+            <h2 id="platos-titulo" className={h2}>
+              Lo que se sirve a las {horario.hora}
+            </h2>
+            <ul className="mt-6 grid grid-cols-2 gap-x-5 gap-y-8 sm:grid-cols-3">
+              {productos.map((p, i) => {
+                const agotado = p.disponibles <= 0;
+                return (
+                  <li key={p.id_producto}>
+                    <Reveal delay={(i % 3) * 80}>
+                      <div className="overflow-hidden rounded-xl">
+                        <ImageSlot
+                          src={p.imagen_url ? imagenProducto(p.id_producto) : null}
+                          alt={p.nombre}
+                          className={`aspect-[4/3] rounded-xl transition-transform duration-500 hover:scale-105 [&_svg]:size-7 ${
+                            agotado ? "opacity-50 grayscale" : ""
+                          }`}
+                        />
+                      </div>
+                      <h3 className="mt-3 font-display text-lg leading-snug">{p.nombre}</h3>
+                      <p className="mt-1 flex flex-wrap items-center justify-between gap-x-3 text-sm">
+                        <span className="font-medium">{dinero(Number(p.precio))}</span>
+                        <span className={agotado ? "text-sun" : "text-ink/55"}>
+                          {agotado ? "Agotado" : `quedan ${p.disponibles}`}
+                        </span>
+                      </p>
+                    </Reveal>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
+      </div>
+    </>
+  );
+}
 
-                          <Box
-                            sx={{
-                              display: "flex",
-                              alignItems: "center",
-                              gap: 2,
-                            }}
-                          ></Box>
-                        </Box>
-                      );
-                    })}
-                  </Box>
-                )}
-              </Box>
-            </Grid>
-          </Grid>
-        </Box>
-      </Box>
-    </main>
+function Pin({ className = "" }: { className?: string }) {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={className}
+    >
+      <path d="M12 21s-7-6.1-7-11a7 7 0 0 1 14 0c0 4.9-7 11-7 11z" />
+      <circle cx="12" cy="10" r="2.5" />
+    </svg>
   );
 }

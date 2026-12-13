@@ -7,6 +7,7 @@ import {
   type EstadoTicketAdmin, type PagoAdmin, type TicketAdmin, type UsuarioAdmin,
 } from "@/lib/admin-api";
 import { Aviso, EVENTO_POR_REVISAR, focus, boton, botonBorde, botonPeligro, campo, Encabezado, Filtros, Insignia, mensajeError, Vacio } from "./AdminUI";
+import { hora12 } from "@/lib/api";
 
 type Filtro = EstadoTicketAdmin | "activos" | "todos";
 
@@ -269,7 +270,7 @@ function TicketFila({ ticket: t, usuario, avisar, recargar }: {
         </div>
         <div className="text-sm text-ink/70">
           <p className="font-medium text-ink">{t.horario?.evento?.nombre ?? "Servicio"}</p>
-          <p>{t.horario?.evento?.fecha?.slice(0, 10)} · {t.horario?.hora?.slice(11, 16)}</p>
+          <p>{t.horario?.evento?.fecha?.slice(0, 10)} · {t.horario?.hora ? hora12(t.horario.hora) : ""}</p>
         </div>
         <div className="flex flex-wrap items-center gap-3 sm:justify-end">
           <Insignia tono={tonos[t.estado]}>{etiquetas[t.estado]}</Insignia>
@@ -292,7 +293,7 @@ function TicketFila({ ticket: t, usuario, avisar, recargar }: {
               <li className="flex justify-between gap-3 border-t border-ink/10 pt-1.5 font-medium"><span>Total</span><span>{moneda(t.total)}</span></li>
             </ul>
           </div>
-          <p className="text-ink/60">Registrado el {new Date(t.created_at).toLocaleString("es-HN")}{t.estado === "reservado" ? ` · El plazo de pago vence ${new Date(t.expira_en).toLocaleString("es-HN")}` : ""}</p>
+          <p className="text-ink/60">Registrado el {new Date(t.created_at).toLocaleString("es-HN", { hour12: true })}{t.estado === "reservado" ? ` · El plazo de pago vence ${new Date(t.expira_en).toLocaleString("es-HN", { hour12: true })}` : ""}</p>
 
           {!cerrado ? (
             <form className="grid gap-2" onSubmit={(e) => { e.preventDefault(); void ejecutar(() => guardarNotasTicket(t.id_ticket, notas), "Notas guardadas."); }}>

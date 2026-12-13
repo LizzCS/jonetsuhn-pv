@@ -30,7 +30,7 @@ export function totalDe(t: TicketResumen) {
   return t.items.reduce((suma, i) => suma + i.cantidad * i.precioUnitario, 0);
 }
 
-// "19:00" -> "7:00 pm"
+// Formato de 12 horas para toda la página: "19:00" -> "7:00 pm"
 export function formatHora(hhmm: string) {
   const [h, m] = hhmm.split(":").map(Number);
   return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;

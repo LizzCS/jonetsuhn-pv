@@ -332,6 +332,7 @@ export type TicketDetalleApi = {
   codigo_acceso: string;
   estado: EstadoTicket;
   expira_en: string;
+  created_at: string;
   total: string | number;
   notas: string | null;
   horario: {
@@ -350,7 +351,7 @@ export type TicketDetalleApi = {
     id_item: string;
     cantidad: number;
     precio_unitario: string | number;
-    producto: { nombre: string };
+    producto: { id_producto: string; nombre: string; imagen_url: string | null };
   }[];
   pagos: {
     id_pago: string;

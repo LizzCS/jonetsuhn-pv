@@ -1,75 +1,39 @@
 "use client";
 
 import {
-  useMemo,
   Suspense,
   useCallback,
   useEffect,
+  useMemo,
+  useRef,
   useState,
   type ChangeEvent,
+  type DragEvent,
 } from "react";
 import Link from "next/link";
-import { olvidarPendiente } from "@/lib/pedidoGuardado";
 import { useParams, useRouter } from "next/navigation";
-import {
-  Alert,
-  Box,
-  Button,
-  CircularProgress,
-  GlobalStyles,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableRow,
-  Typography,
-} from "@mui/material";
-import { Inter, Marcellus } from "next/font/google";
+import PasosPedido from "@/components/PasosPedido";
 import {
   ApiError,
   getTicket,
-  retirarTicket,
-  subirComprobante,
-  soloFecha,
   hora12,
+  imagenProducto,
+  retirarTicket,
+  soloFecha,
+  subirComprobante,
   type TicketDetalleApi,
 } from "@/lib/api";
-import { formatFecha } from "@/lib/data";
+import { formatFecha, partesFecha } from "@/lib/data";
 import { optimizarImagen } from "@/lib/imagen";
+import { olvidarPendiente } from "@/lib/pedidoGuardado";
+import { useSesion } from "@/lib/session";
+import { useSondeo } from "@/lib/useSondeo";
 
 // app/confirmacion-pedido/[id]/page.tsx  (id = id_ticket)
 
-const inter = Inter({ subsets: ["latin"], display: "swap" });
-const marcellus = Marcellus({
-  subsets: ["latin"],
-  weight: "400",
-  display: "swap",
-});
-
-const RED = "#D42A1B";
-const SUN = "#EE3124";
-const LINE = "#E2E2E2";
-const SOFT = "#F6F6F6";
-const MUTED = "#6B6B6B";
-const TEXT_SOFT = "#4A4A4A";
-
-// Datos del negocio. No hay dirección fija: cada pop-up es en un lugar distinto
-const LOCAL = {
-  nombre: "Jonetsu Japanese Kitchen",
-  ciudad: "San Pedro Sula, Honduras",
-};
-
-const POLL_MS = 10_000;
-
-// Mensaje para el cliente cuando no se puede abrir el pedido
-function mensajeCarga(e: unknown) {
-  if (e instanceof ApiError && e.status === 404) return "No encontramos este pedido.";
-  if (e instanceof ApiError && e.status === 401) return "Inicia sesión para ver este pedido.";
-  return e instanceof Error ? e.message : "No se pudo cargar el pedido.";
-}
-
-// Cuenta regresiva fija de 20 minutos (no depende de la hora del servidor)
-const RESERVA_SEG = 20 * 60;
+const focus =
+  "focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sun";
+const h2 = "font-display text-[clamp(1.5rem,4vw,1.875rem)] font-normal";
 
 // Datos para hacer la transferencia
 const CUENTA = {
@@ -78,97 +42,109 @@ const CUENTA = {
   titular: "Josue Mauricio Hernandez Gonzales",
 };
 
-const titulo = {
-  fontFamily: marcellus.style.fontFamily,
-  fontWeight: 400,
-  margin: 0,
-};
+const POLL_MS = 10_000;
+const POCO_TIEMPO_SEG = 5 * 60; // últimos 5 minutos: el reloj se pone urgente
 
-const dinero = (n: number) => `L. ${n.toFixed(2)}`;
+const dinero = (n: number) =>
+  `L ${n.toLocaleString("es-HN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+// Mensaje para el cliente cuando no se puede abrir el pedido
+function mensajeCarga(e: unknown) {
+  if (e instanceof ApiError && (e.status === 404 || e.status === 403))
+    return "No encontramos este pedido.";
+  if (e instanceof ApiError && e.status === 401)
+    return "Inicia sesión para ver este pedido.";
+  return e instanceof Error ? e.message : "No se pudo cargar el pedido.";
+}
+
+// Segundos que le quedan a la reserva según la hora de vencimiento del servidor
+const restantes = (expira: string) =>
+  Math.max(0, Math.floor((new Date(expira).getTime() - Date.now()) / 1000));
 
 type Vista = "pendiente" | "revision" | "pagado" | "expirado";
 
 function Pago() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  const sesion = useSesion();
 
   const [ticket, setTicket] = useState<TicketDetalleApi | null>(null);
-  const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [saliendo, setSaliendo] = useState(false);
-  const [segundos, setSegundos] = useState(RESERVA_SEG);
+  const [segundos, setSegundos] = useState<number | null>(null);
   const [archivo, setArchivo] = useState<File | null>(null);
   const [subiendo, setSubiendo] = useState(false);
   const [procesando, setProcesando] = useState(false);
+  const [arrastrando, setArrastrando] = useState(false);
   const [errorSubida, setErrorSubida] = useState<string | null>(null);
+  const dialogoSalir = useRef<HTMLDialogElement>(null);
 
-  // Recarga silenciosa (sondeo cada 10 s): si falla, se mantiene lo que había
   const cargar = useCallback(async () => {
-    try {
-      setTicket(await getTicket(id));
-      setError(null);
-    } catch {
-      // se reintenta en el siguiente sondeo
-    }
+    const t = await getTicket(id);
+    setTicket(t);
+    setSegundos(restantes(t.expira_en));
+    setError(null);
   }, [id]);
 
-  // Carga inicial: el estado se actualiza solo cuando llega la respuesta
+  // Carga inicial
   useEffect(() => {
     let vigente = true;
     getTicket(id)
       .then((t) => {
         if (!vigente) return;
         setTicket(t);
-        setError(null);
+        setSegundos(restantes(t.expira_en));
       })
-      .catch((e: unknown) => {
-        if (vigente) setError(mensajeCarga(e));
-      })
-      .finally(() => {
-        if (vigente) setCargando(false);
-      });
+      .catch((e: unknown) => vigente && setError(mensajeCarga(e)));
     return () => {
       vigente = false;
     };
   }, [id]);
 
-  const estado = ticket?.estado as string | undefined;
-
+  const pagos = useMemo(
+    () =>
+      [...(ticket?.pagos ?? [])].sort((a, b) =>
+        b.created_at.localeCompare(a.created_at),
+      ),
+    [ticket],
+  );
+  const ultimoPago = pagos[0];
   // Un comprobante enviado queda "pendiente" hasta que el staff lo verifica
-  const pagoEnCurso =
-    ticket?.pagos.some(
-      (p) => p.estado === "pendiente" || p.estado === "verificado",
-    ) ?? false;
-  const pagoRechazado =
-    ticket?.pagos.some((p) => p.estado === "rechazado") ?? false;
+  const pagoEnCurso = pagos.some(
+    (p) => p.estado === "pendiente" || p.estado === "verificado",
+  );
+  const rechazado = ultimoPago?.estado === "rechazado";
+
   const vista: Vista | null = !ticket
     ? null
-    : estado === "confirmado" || estado === "entregado"
+    : ticket.estado === "confirmado" || ticket.estado === "entregado"
       ? "pagado"
-      : estado === "cancelado"
+      : ticket.estado === "cancelado"
         ? "expirado"
         : pagoEnCurso
-          ? "revision" // el comprobante ya se envió y espera verificación
-          : estado === "reservado"
-            ? segundos === 0
-              ? "expirado"
-              : "pendiente"
-            : "revision";
+          ? "revision"
+          : segundos === 0
+            ? "expirado"
+            : "pendiente";
 
-  // Cuenta regresiva (solo mientras corre el plazo)
+  // Reloj: se recalcula con la hora de vencimiento real (no se reinicia al recargar)
+  // Al llegar a cero se le pregunta al servidor (él decide si venció)
   useEffect(() => {
-    if (vista !== "pendiente") return;
-    const t = setInterval(() => setSegundos((s) => Math.max(0, s - 1)), 1000);
+    if (vista !== "pendiente" || !ticket) return;
+    const t = setInterval(() => {
+      const quedan = restantes(ticket.expira_en);
+      setSegundos(quedan);
+      if (quedan === 0) void cargar().catch(() => {});
+    }, 1000);
     return () => clearInterval(t);
-  }, [vista]);
+  }, [vista, ticket, cargar]);
 
-  // Revisa cada 10 s si el staff ya confirmó el pago
-  useEffect(() => {
-    if (vista !== "pendiente" && vista !== "revision") return;
-    const t = setInterval(() => void cargar(), POLL_MS);
-    return () => clearInterval(t);
-  }, [vista, cargar]);
+  // Revisa sola si el staff ya confirmó o rechazó el pago
+  useSondeo(cargar, POLL_MS, {
+    activo: vista === "pendiente" || vista === "revision",
+    alMostrar: true,
+  });
 
   const volver = async () => {
     if (!ticket) return;
@@ -180,12 +156,13 @@ function Pago() {
         `/pedido?servicio=${ticket.horario.id_evento}&horario=${ticket.horario.id_horario}`,
       );
     } catch (e) {
+      dialogoSalir.current?.close();
       setAviso((e as Error).message);
       setSaliendo(false);
     }
   };
 
-  // Vista previa de la foto elegida (se deriva del archivo; se libera al cambiarlo)
+  // Vista previa de la foto elegida (se libera al cambiarla)
   const preview = useMemo(
     () => (archivo ? URL.createObjectURL(archivo) : null),
     [archivo],
@@ -196,15 +173,16 @@ function Pago() {
   }, [preview]);
 
   // Las fotos grandes del celular se reducen antes de subir (el API acepta
-  // hasta 5 MB). Se deja más resolución que en el menú para que el texto del
-  // comprobante siga legible.
-  const elegirArchivo = async (e: ChangeEvent<HTMLInputElement>) => {
-    const input = e.currentTarget;
-    const f = input.files?.[0] ?? null;
-    input.value = ""; // permite volver a elegir la misma foto
+  // hasta 5 MB). Se deja buena resolución para que el comprobante sea legible.
+  const procesar = async (f: File | undefined | null) => {
     setErrorSubida(null);
     if (!f) return;
-
+    if (!f.type.startsWith("image/")) {
+      setErrorSubida(
+        "El comprobante debe ser una imagen (foto o captura de pantalla).",
+      );
+      return;
+    }
     setProcesando(true);
     try {
       const r = await optimizarImagen(f, { ladoMax: 2000, calidad: 0.88 });
@@ -215,6 +193,16 @@ function Pago() {
     } finally {
       setProcesando(false);
     }
+  };
+  const elegirArchivo = (e: ChangeEvent<HTMLInputElement>) => {
+    const f = e.currentTarget.files?.[0];
+    e.currentTarget.value = ""; // permite volver a elegir la misma foto
+    void procesar(f);
+  };
+  const soltar = (e: DragEvent<HTMLLabelElement>) => {
+    e.preventDefault();
+    setArrastrando(false);
+    void procesar(e.dataTransfer.files?.[0]);
   };
 
   const enviarComprobante = async () => {
@@ -234,486 +222,657 @@ function Pago() {
     }
   };
 
-  const mm = String(Math.floor(segundos / 60)).padStart(2, "0");
-  const ss = String(segundos % 60).padStart(2, "0");
-  const progreso = Math.min(100, (segundos / RESERVA_SEG) * 100);
+  if (error) {
+    return (
+      <section className="mx-auto max-w-xl px-6 py-24 text-center">
+        <p className="text-lg text-ink/70">{error}</p>
+        <Link
+          href="/servicios"
+          className={`mt-8 inline-block rounded-full bg-ink px-6 py-3 font-medium text-paper transition-colors hover:bg-sun ${focus}`}
+        >
+          Ir a servicios
+        </Link>
+      </section>
+    );
+  }
+
+  if (!ticket || !vista) {
+    return (
+      <section aria-label="Cargando pedido">
+        <div className="h-56 bg-ink" />
+        <div className="mx-auto grid max-w-6xl gap-6 px-6 py-12 lg:grid-cols-[1fr_22rem]">
+          <div className="h-80 rounded-2xl bg-mist/10 motion-safe:animate-pulse" />
+          <div className="h-64 rounded-2xl bg-mist/10 motion-safe:animate-pulse" />
+        </div>
+      </section>
+    );
+  }
+
+  const evento = ticket.horario.evento;
+  const iso = soloFecha(evento.fecha);
+  const fecha = partesFecha(iso);
+  const fechaLarga = `${fecha.semana.charAt(0).toUpperCase()}${fecha.semana.slice(1)} ${formatFecha(iso)}`;
+  const hora = hora12(ticket.horario.hora);
+  const total = Number(ticket.total);
+  const otraVez = `/pedido?servicio=${ticket.horario.id_evento}&horario=${ticket.horario.id_horario}`;
+  const duracion = Math.max(
+    1,
+    Math.round(
+      (new Date(ticket.expira_en).getTime() -
+        new Date(ticket.created_at).getTime()) /
+        1000,
+    ),
+  );
+
+  const titulo = {
+    pendiente: "Paga tu pedido",
+    revision: "Pago en revisión",
+    pagado: "¡Listo! Tu pedido está confirmado",
+    expirado: "Tu reserva venció",
+  }[vista];
 
   return (
-    <main className={inter.className}>
-      <GlobalStyles
-        styles={{ "html, body": { backgroundColor: "#fff", margin: 0 } }}
-      />
+    <>
+      {/* 1. Encabezado con pasos, código y reloj */}
+      <section className="bg-ink text-paper">
+        <div className="mx-auto max-w-6xl px-6 pt-8 pb-10 sm:pt-10">
+          <PasosPedido actual="Pago" terminado={vista === "pagado"} />
+          <div className="mt-6 flex items-center justify-between gap-5">
+            <div className="min-w-0">
+              <h1 className="font-display text-[clamp(1.75rem,5vw,2.75rem)] leading-tight font-normal">
+                {titulo}
+              </h1>
+              <p className="mt-2 text-base text-paper/80 sm:text-lg">
+                {evento.nombre} · {fechaLarga} · {hora}
+              </p>
+              <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3">
+                {evento.descripcion && (
+                  <p className="flex items-center gap-1.5 text-base text-paper/80">
+                    <Pin />
+                    {evento.descripcion}
+                  </p>
+                )}
+                <p className="inline-flex items-center gap-2 rounded-full bg-paper/10 px-4 py-1.5 text-sm">
+                  <span className="text-paper/60">Código</span>
+                  <span className="font-medium tracking-[0.15em]">
+                    {ticket.codigo_acceso}
+                  </span>
+                </p>
+              </div>
+            </div>
+            {vista === "pendiente" && segundos !== null && (
+              <Reloj segundos={segundos} total={duracion} />
+            )}
+          </div>
+        </div>
+      </section>
 
-      <Box
-        sx={{
-          minHeight: "100vh",
-          bgcolor: "#fff",
-          color: "#000",
-          px: 3,
-          py: { xs: 5, md: 8 },
-        }}
-      >
-        <Box sx={{ maxWidth: 1120, mx: "auto" }}>
-          {cargando && (
-            <Box sx={{ display: "grid", placeItems: "center", py: 12 }}>
-              <CircularProgress sx={{ color: RED }} aria-label="Cargando" />
-            </Box>
-          )}
+      {aviso && (
+        <p role="alert" className="mx-auto mt-8 max-w-6xl px-6">
+          <span className="block rounded-xl bg-sun/10 px-5 py-4 text-base text-sun">
+            {aviso}
+          </span>
+        </p>
+      )}
 
-          {!cargando && error && (
-            <Box sx={{ textAlign: "center", py: 12 }}>
-              <Typography sx={{ color: TEXT_SOFT, mb: 3 }}>{error}</Typography>
-              <Button
-                component={Link}
-                href="/servicios"
-                variant="contained"
-                sx={{
-                  borderRadius: 999,
-                  textTransform: "none",
-                  px: 4,
-                  bgcolor: RED,
-                  "&:hover": { bgcolor: "#B8200F" },
-                }}
-              >
-                Ir a servicios
-              </Button>
-            </Box>
-          )}
-
-          {/* ===== PAGO EXITOSO ===== */}
-          {ticket && vista === "pagado" && (
-            <Box sx={{ textAlign: "center", py: { xs: 6, md: 10 } }}>
-              <Box
-                aria-hidden
-                sx={{
-                  width: 96,
-                  height: 96,
-                  borderRadius: "50%",
-                  bgcolor: SUN,
-                  color: "#fff",
-                  display: "grid",
-                  placeItems: "center",
-                  fontFamily: marcellus.style.fontFamily,
-                  fontSize: 44,
-                  mx: "auto",
-                  mb: 4,
-                }}
-              >
-                ✓
-              </Box>
-              <Typography
-                component="h1"
-                sx={{
-                  ...titulo,
-                  fontSize: { xs: 40, md: 64 },
-                  lineHeight: 1.1,
-                }}
-              >
-                Pago exitoso
-              </Typography>
-              <Typography sx={{ color: TEXT_SOFT, mt: 2 }}>
-                Tu pedido fue confirmado. Presenta este código el día del
-                servicio.
-              </Typography>
-              <Typography sx={{ ...titulo, fontSize: 32, mt: 3 }}>
-                {ticket.codigo_acceso}
-              </Typography>
-              <Typography sx={{ color: MUTED, mt: 1 }}>
-                {ticket.horario.evento.nombre} ·{" "}
-                {formatFecha(soloFecha(ticket.horario.evento.fecha))} ·{" "}
-                {hora12(ticket.horario.hora)}
-              </Typography>
-              <Button
-                component={Link}
-                href="/"
-                variant="contained"
-                sx={{
-                  mt: 5,
-                  minHeight: 48,
-                  px: 4,
-                  borderRadius: 999,
-                  textTransform: "none",
-                  fontWeight: 600,
-                  bgcolor: RED,
-                  "&:hover": { bgcolor: "#B8200F" },
-                }}
-              >
-                Volver al inicio
-              </Button>
-            </Box>
-          )}
-
-          {/* ===== EN REVISIÓN ===== */}
-          {ticket && vista === "revision" && (
-            <Box sx={{ textAlign: "center", py: { xs: 6, md: 10 } }}>
-              <Typography
-                component="h1"
-                sx={{
-                  ...titulo,
-                  fontSize: { xs: 36, md: 56 },
-                  lineHeight: 1.1,
-                }}
-              >
-                Estamos revisando tu pago
-              </Typography>
-              <Typography sx={{ color: TEXT_SOFT, mt: 2 }}>
-                Esta página se actualiza sola cuando el pago sea confirmado.
-              </Typography>
-              <CircularProgress sx={{ color: RED, mt: 4 }} />
-            </Box>
-          )}
-
-          {/* ===== TIEMPO AGOTADO / CANCELADO ===== */}
-          {ticket && vista === "expirado" && (
-            <Box sx={{ textAlign: "center", py: { xs: 6, md: 10 } }}>
-              <Typography
-                component="h1"
-                sx={{
-                  ...titulo,
-                  fontSize: { xs: 36, md: 56 },
-                  lineHeight: 1.1,
-                }}
-              >
-                Se acabó el tiempo
-              </Typography>
-              <Typography sx={{ color: TEXT_SOFT, mt: 2 }}>
-                El pedido no se pagó a tiempo y los platos fueron liberados.
-                Puedes intentarlo de nuevo.
-              </Typography>
-              <Button
-                component={Link}
-                href={`/pedido?servicio=${ticket.horario.id_evento}&horario=${ticket.horario.id_horario}`}
-                variant="contained"
-                sx={{
-                  mt: 5,
-                  minHeight: 48,
-                  px: 4,
-                  borderRadius: 999,
-                  textTransform: "none",
-                  fontWeight: 600,
-                  bgcolor: RED,
-                  "&:hover": { bgcolor: "#B8200F" },
-                }}
-              >
-                Volver a pedir
-              </Button>
-            </Box>
-          )}
-
-          {/* ===== CONFIRMACIÓN / PAGO ===== */}
-          {ticket && vista === "pendiente" && (
+      <div className="mx-auto grid max-w-6xl gap-x-12 gap-y-10 px-6 py-12 sm:py-16 lg:grid-cols-[1fr_22rem]">
+        <div className="min-w-0">
+          {vista === "pendiente" && (
             <>
-              <Box
-                sx={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 3,
-                  flexWrap: "wrap",
-                  mb: 6,
-                }}
-              >
-                <Box sx={{ minWidth: 0 }}>
-                  <Typography
-                    component="h1"
-                    sx={{
-                      ...titulo,
-                      fontSize: { xs: 40, md: 56 },
-                      lineHeight: 1.1,
-                      mb: 1,
-                    }}
-                  >
-                    Confirma tu pedido
-                  </Typography>
-                  <Typography sx={{ color: TEXT_SOFT }}>
-                    Realiza el pago antes de que termine el tiempo para
-                    confirmar tu reserva.
-                  </Typography>
-                </Box>
+              {/* 2. Transferencia */}
+              <section aria-labelledby="transferencia-titulo">
+                <h2 id="transferencia-titulo" className={h2}>
+                  1. Haz la transferencia
+                </h2>
+                <div className="mt-5 overflow-hidden rounded-2xl border border-ink/15">
+                  <div className="flex flex-wrap items-end justify-between gap-4 bg-mist/10 px-6 py-5">
+                    <div>
+                      <p className="text-sm text-ink/60">Monto a transferir</p>
+                      <p className="font-display text-4xl sm:text-5xl">
+                        {dinero(total)}
+                      </p>
+                    </div>
+                    <Copiar texto={total.toFixed(2)} etiqueta="monto" />
+                  </div>
+                  <dl className="grid gap-4 px-6 py-5 text-base">
+                    <div className="flex items-center justify-between gap-4">
+                      <div>
+                        <dt className="text-sm text-ink/60">
+                          Cuenta {CUENTA.banco}
+                        </dt>
+                        <dd className="text-xl font-medium tracking-[0.08em] tabular-nums">
+                          {CUENTA.numero}
+                        </dd>
+                      </div>
+                      <Copiar
+                        texto={CUENTA.numero}
+                        etiqueta="número de cuenta"
+                      />
+                    </div>
+                    <div>
+                      <dt className="text-sm text-ink/60">A nombre de</dt>
+                      <dd className="font-medium">{CUENTA.titular}</dd>
+                    </div>
+                  </dl>
+                </div>
+              </section>
 
-                <Box
-                  role="timer"
-                  aria-label={`Tiempo restante ${mm}:${ss}`}
-                  sx={{ position: "relative", width: 120, height: 120 }}
+              {/* 3. Comprobante */}
+              <section aria-labelledby="comprobante-titulo" className="mt-12">
+                <h2 id="comprobante-titulo" className={h2}>
+                  2. Sube tu comprobante
+                </h2>
+                <p className="mt-2 text-base text-ink/60">
+                  Una foto o captura donde se vea el monto y la cuenta.
+                </p>
+
+                {rechazado && (
+                  <div
+                    role="alert"
+                    className="mt-5 rounded-xl bg-sun/10 px-5 py-4 text-base text-sun"
+                  >
+                    <p className="font-medium">
+                      Tu comprobante anterior fue rechazado.
+                    </p>
+                    {ultimoPago.motivo_rechazo && (
+                      <p className="mt-1">
+                        Motivo: {ultimoPago.motivo_rechazo}
+                      </p>
+                    )}
+                    <p className="mt-1">
+                      Sube uno nuevo para confirmar tu pedido.
+                    </p>
+                  </div>
+                )}
+
+                <label
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setArrastrando(true);
+                  }}
+                  onDragLeave={() => setArrastrando(false)}
+                  onDrop={soltar}
+                  className={`mt-5 grid min-h-52 cursor-pointer place-items-center rounded-2xl border-2 border-dashed p-5 text-center transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-4 has-[:focus-visible]:outline-sun ${
+                    arrastrando
+                      ? "border-sun bg-sun/5"
+                      : archivo
+                        ? "border-sun/60"
+                        : "border-ink/20 hover:border-ink/45 hover:bg-mist/5"
+                  }`}
                 >
-                  <CircularProgress
-                    variant="determinate"
-                    value={100}
-                    size={120}
-                    thickness={3}
-                    sx={{ color: LINE, position: "absolute", inset: 0 }}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={elegirArchivo}
+                    className="sr-only"
                   />
-                  <CircularProgress
-                    variant="determinate"
-                    value={progreso}
-                    size={120}
-                    thickness={3}
-                    sx={{ color: segundos <= 60 ? SUN : RED }}
-                  />
-                  <Box
-                    sx={{
-                      position: "absolute",
-                      inset: 0,
-                      display: "grid",
-                      placeItems: "center",
-                    }}
-                  >
-                    <Typography sx={{ ...titulo, fontSize: 28 }}>
-                      {mm}:{ss}
-                    </Typography>
-                  </Box>
-                </Box>
-              </Box>
-
-              {aviso && (
-                <Alert severity="error" sx={{ mb: 3, borderRadius: 0 }}>
-                  {aviso}
-                </Alert>
-              )}
-
-              <Box
-                sx={{
-                  display: "grid",
-                  gap: 4,
-                  gridTemplateColumns: { xs: "1fr", md: "3fr 2fr" },
-                  alignItems: "start",
-                }}
-              >
-                {/* Columna izquierda: desglose + pago */}
-                <Box sx={{ minWidth: 0 }}>
-                  <Typography
-                    component="h2"
-                    sx={{ ...titulo, fontSize: 26, mb: 2 }}
-                  >
-                    Desglose del pedido
-                  </Typography>
-
-                  <Box sx={{ border: `1px solid ${LINE}`, overflowX: "auto" }}>
-                    <Table size="small">
-                      <TableHead>
-                        <TableRow sx={{ bgcolor: SOFT }}>
-                          <TableCell>Plato</TableCell>
-                          <TableCell align="right">Cant</TableCell>
-                          <TableCell align="right">Total</TableCell>
-                        </TableRow>
-                      </TableHead>
-                      <TableBody>
-                        {ticket.items.map((i) => (
-                          <TableRow key={i.id_item}>
-                            <TableCell>{i.producto.nombre}</TableCell>
-                            <TableCell align="right">{i.cantidad}</TableCell>
-                            <TableCell align="right">
-                              {dinero(i.cantidad * Number(i.precio_unitario))}
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                        <TableRow>
-                          <TableCell />
-                          <TableCell align="right" sx={{ fontWeight: 700 }}>
-                            TOTAL
-                          </TableCell>
-                          <TableCell align="right" sx={{ fontWeight: 700 }}>
-                            {dinero(Number(ticket.total))}
-                          </TableCell>
-                        </TableRow>
-                      </TableBody>
-                    </Table>
-                  </Box>
-
-                  {ticket.notas && (
-                    <Typography sx={{ color: MUTED, fontSize: 14, mt: 2 }}>
-                      Notas: {ticket.notas}
-                    </Typography>
-                  )}
-
-                  <Typography
-                    component="h2"
-                    sx={{ ...titulo, fontSize: 26, mt: 5, mb: 2 }}
-                  >
-                    Sube tu comprobante de pago
-                  </Typography>
-                  <Box
-                    sx={{
-                      border: `1px dashed ${LINE}`,
-                      bgcolor: SOFT,
-                      p: 3,
-                      color: MUTED,
-                      fontSize: 14,
-                    }}
-                  >
-                    Realiza la transferencia y sube una foto de tu comprobante.
-                    <Box
-                      component="dl"
-                      sx={{
-                        mt: 2,
-                        mb: 0,
-                        display: "grid",
-                        gridTemplateColumns: "auto 1fr",
-                        columnGap: 2,
-                        rowGap: 0.75,
-                        color: "#000",
-                        fontSize: 15,
-                        "& dt": { color: MUTED },
-                        "& dd": { m: 0, fontWeight: 600 },
-                      }}
+                  {procesando ? (
+                    <span
+                      role="status"
+                      className="flex items-center gap-3 text-base text-ink/70"
                     >
-                      <dt>Banco</dt>
-                      <dd>{CUENTA.banco}</dd>
-                      <dt>Cuenta</dt>
-                      <dd style={{ letterSpacing: "0.04em" }}>{CUENTA.numero}</dd>
-                      <dt>A nombre de</dt>
-                      <dd>{CUENTA.titular}</dd>
-                    </Box>
-                  </Box>
-
-                  {pagoRechazado && (
-                    <Alert severity="warning" sx={{ mt: 2, borderRadius: 0 }}>
-                      Tu comprobante anterior fue rechazado. Sube uno nuevo.
-                    </Alert>
-                  )}
-                  {errorSubida && (
-                    <Alert severity="error" sx={{ mt: 2, borderRadius: 0 }}>
-                      {errorSubida}
-                    </Alert>
-                  )}
-
-                  <Box
-                    component="label"
-                    sx={{
-                      mt: 2,
-                      display: "grid",
-                      placeItems: "center",
-                      minHeight: 160,
-                      p: 2,
-                      textAlign: "center",
-                      cursor: "pointer",
-                      border: `2px dashed ${archivo ? RED : LINE}`,
-                      color: MUTED,
-                      fontSize: 14,
-                      "&:hover": { borderColor: SUN },
-                    }}
-                  >
-                    <input
-                      hidden
-                      type="file"
-                      accept="image/*"
-                      onChange={elegirArchivo}
-                    />
-                    {procesando ? (
-                      <Box
-                        component="span"
-                        role="status"
-                        sx={{ display: "flex", alignItems: "center", gap: 1 }}
-                      >
-                        <CircularProgress size={18} sx={{ color: RED }} />
-                        Preparando la foto…
-                      </Box>
-                    ) : preview ? (
-                      <Box
-                        component="img"
+                      <span
+                        aria-hidden="true"
+                        className="size-5 rounded-full border-2 border-sun border-t-transparent motion-safe:animate-spin"
+                      />
+                      Preparando la foto…
+                    </span>
+                  ) : preview ? (
+                    <span className="grid justify-items-center gap-3">
+                      {/* eslint-disable-next-line @next/next/no-img-element -- vista previa local (blob) */}
+                      <img
                         src={preview}
                         alt="Vista previa del comprobante"
-                        sx={{ maxWidth: "100%", maxHeight: 280 }}
+                        className="max-h-72 rounded-xl shadow-sm"
                       />
-                    ) : (
-                      "Toca para elegir o tomar una foto del comprobante"
-                    )}
-                  </Box>
-
-                  <Button
-                    fullWidth
-                    variant="contained"
-                    disabled={!archivo || subiendo || procesando}
-                    onClick={enviarComprobante}
-                    sx={{
-                      mt: 4,
-                      py: 1.5,
-                      borderRadius: 0,
-                      textTransform: "none",
-                      fontSize: 16,
-                      bgcolor: RED,
-                      "&:hover": { bgcolor: "#B8200F" },
-                    }}
-                  >
-                    {subiendo ? "Enviando comprobante…" : "Enviar comprobante"}
-                  </Button>
-
-                  <Button
-                    fullWidth
-                    onClick={volver}
-                    disabled={saliendo}
-                    sx={{
-                      mt: 1.5,
-                      textTransform: "none",
-                      color: TEXT_SOFT,
-                      textDecoration: "underline",
-                    }}
-                  >
-                    {saliendo ? "Liberando platos…" : "Volver y cambiar pedido"}
-                  </Button>
-                </Box>
-
-                {/* Columna derecha: datos del servicio */}
-                <Box
-                  component="aside"
-                  sx={{ border: `1px solid ${LINE}`, bgcolor: SOFT, p: 4 }}
-                >
-                  <Typography
-                    component="h2"
-                    sx={{ ...titulo, fontSize: 26, mb: 2 }}
-                  >
-                    Datos del servicio
-                  </Typography>
-
-                  <Typography sx={{ fontWeight: 600 }}>
-                    {LOCAL.nombre}
-                  </Typography>
-                  <Typography sx={{ color: TEXT_SOFT, mb: 2 }}>
-                    {LOCAL.ciudad}
-                  </Typography>
-
-                  <Box
-                    sx={{
-                      display: "grid",
-                      gap: 1,
-                      pt: 2,
-                      borderTop: `1px solid ${LINE}`,
-                      fontSize: 14,
-                    }}
-                  >
-                    {[
-                      ["Servicio", ticket.horario.evento.nombre],
-                      [
-                        "Fecha",
-                        formatFecha(soloFecha(ticket.horario.evento.fecha)),
-                      ],
-                      ["Horario", hora12(ticket.horario.hora)],
-                      ["Código", ticket.codigo_acceso],
-                    ].map(([k, v]) => (
-                      <Box
-                        key={k}
-                        sx={{
-                          display: "flex",
-                          justifyContent: "space-between",
-                          gap: 2,
-                        }}
+                      <span className="text-sm text-ink/60 underline underline-offset-4">
+                        Cambiar foto
+                      </span>
+                    </span>
+                  ) : (
+                    <span className="grid justify-items-center gap-3 text-ink/70">
+                      <span
+                        aria-hidden="true"
+                        className="grid size-14 place-items-center rounded-full bg-sun/10 text-sun"
                       >
-                        <span style={{ color: MUTED }}>{k}</span>
-                        <span>{v}</span>
-                      </Box>
-                    ))}
-                  </Box>
+                        <svg
+                          width="26"
+                          height="26"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.7"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
+                          <circle cx="12" cy="13" r="3.5" />
+                        </svg>
+                      </span>
+                      <span className="text-base font-medium text-ink">
+                        Toca para tomar o elegir la foto
+                      </span>
+                      <span className="hidden text-sm sm:block">
+                        o arrástrala aquí
+                      </span>
+                    </span>
+                  )}
+                </label>
 
-                  <Typography sx={{ color: MUTED, fontSize: 13, mt: 3 }}>
-                    Recordatorio: el pedido solo se efectúa si está pagado.
-                  </Typography>
-                </Box>
-              </Box>
+                {errorSubida && (
+                  <p
+                    role="alert"
+                    className="mt-4 rounded-xl bg-sun/10 px-5 py-3 text-base text-sun"
+                  >
+                    {errorSubida}
+                  </p>
+                )}
+
+                <button
+                  type="button"
+                  onClick={enviarComprobante}
+                  disabled={!archivo || subiendo || procesando}
+                  className={`mt-6 h-13 w-full rounded-full text-base font-medium transition-colors ${focus} ${
+                    archivo && !procesando
+                      ? "bg-sun text-paper hover:bg-ink"
+                      : "cursor-not-allowed bg-ink/5 text-ink/45"
+                  }`}
+                >
+                  {subiendo
+                    ? "Enviando comprobante…"
+                    : archivo
+                      ? "Enviar comprobante"
+                      : "Primero elige la foto"}
+                </button>
+
+                {/* 6. Volver, con confirmación */}
+                <p className="mt-6 text-center">
+                  <button
+                    type="button"
+                    onClick={() => dialogoSalir.current?.showModal()}
+                    className={`text-sm text-ink/55 underline underline-offset-4 hover:text-ink ${focus}`}
+                  >
+                    Volver y cambiar pedido
+                  </button>
+                </p>
+              </section>
             </>
           )}
-        </Box>
-      </Box>
-    </main>
+
+          {/* 5. Estados */}
+          {vista === "revision" && (
+            <Estado
+              icono={
+                <span aria-hidden="true" className="relative flex size-16">
+                  <span className="absolute inline-flex size-full rounded-full bg-sun/30 motion-safe:animate-ping" />
+                  <span className="relative grid size-16 place-items-center rounded-full bg-sun text-paper">
+                    <IconoReloj />
+                  </span>
+                </span>
+              }
+              titulo="Recibimos tu comprobante"
+              texto="El staff lo está revisando. Esta página se actualiza sola en cuanto lo confirmen; no tienes que recargar."
+            >
+              <p className="mt-6 text-sm text-ink/55">
+                Puedes cerrar esta página: tu pedido queda guardado.
+              </p>
+              {sesion?.tipo === "cliente" && (
+                <div className="mt-6">
+                  <BotonSecundario href={`/perfil/pedidos/${ticket.id_ticket}`}>
+                    Ver en Mi perfil
+                  </BotonSecundario>
+                </div>
+              )}
+            </Estado>
+          )}
+
+          {vista === "pagado" && (
+            <Estado
+              icono={
+                <span
+                  aria-hidden="true"
+                  className="aparecer grid size-16 place-items-center rounded-full bg-sun text-3xl text-paper"
+                >
+                  ✓
+                </span>
+              }
+              titulo="Pago confirmado"
+              texto="Muestra este código cuando llegues por tu pedido."
+            >
+              <p className="mt-6 font-display text-5xl tracking-[0.2em] sm:text-6xl">
+                {ticket.codigo_acceso}
+              </p>
+              <div className="mt-8 flex flex-wrap justify-center gap-3">
+                {sesion?.tipo === "cliente" ? (
+                  <BotonPrimario href={`/perfil/pedidos/${ticket.id_ticket}`}>
+                    Ver en Mi perfil
+                  </BotonPrimario>
+                ) : (
+                  <BotonPrimario href="/">Volver al inicio</BotonPrimario>
+                )}
+                <BotonSecundario href="/servicios">
+                  Ver otros servicios
+                </BotonSecundario>
+              </div>
+            </Estado>
+          )}
+
+          {vista === "expirado" && (
+            <Estado
+              icono={
+                <span
+                  aria-hidden="true"
+                  className="grid size-16 place-items-center rounded-full bg-ink/5 text-ink/60"
+                >
+                  <IconoReloj />
+                </span>
+              }
+              titulo="Se acabó el tiempo"
+              texto="El pago no llegó a tiempo y liberamos tus platos para que otras personas puedan reservar. Si aún hay cupo, puedes pedir de nuevo."
+            >
+              <div className="mt-8 flex flex-wrap justify-center gap-3">
+                <BotonPrimario href={otraVez}>Reservar de nuevo</BotonPrimario>
+                <BotonSecundario href="/servicios">
+                  Ver servicios
+                </BotonSecundario>
+              </div>
+            </Estado>
+          )}
+        </div>
+
+        {/* 4. Resumen del pedido */}
+        <aside
+          aria-label="Resumen del pedido"
+          className="self-start lg:sticky lg:top-24"
+        >
+          <div className="rounded-2xl border border-ink/15 p-6">
+            <p className="text-sm tracking-[0.2em] text-ink/50 uppercase">
+              Tu pedido
+            </p>
+            <ul className="mt-4 grid gap-3 text-base">
+              {ticket.items.map((i) => (
+                <li key={i.id_item} className="flex items-center gap-3">
+                  <FotoPlato producto={i.producto} />
+                  <span className="min-w-0 flex-1 leading-snug">
+                    {i.producto.nombre}
+                  </span>
+                  <span className="whitespace-nowrap text-ink/70 tabular-nums">
+                    {i.cantidad} × {dinero(Number(i.precio_unitario))}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-4 flex items-baseline justify-between border-t border-ink/10 pt-4">
+              <span className="text-base text-ink/60">Total</span>
+              <span className="font-display text-3xl">{dinero(total)}</span>
+            </p>
+            {ticket.notas && (
+              <p className="mt-4 rounded-xl bg-mist/10 px-4 py-3 text-sm text-ink/70">
+                <span className="font-medium text-ink">Notas:</span>{" "}
+                {ticket.notas}
+              </p>
+            )}
+            {vista === "pendiente" && (
+              <p className="mt-4 text-sm text-ink/55">
+                Tu pedido se confirma cuando el staff verifica el pago.
+              </p>
+            )}
+          </div>
+        </aside>
+      </div>
+
+      <dialog
+        ref={dialogoSalir}
+        aria-labelledby="salir-titulo"
+        onClick={(e) =>
+          e.target === e.currentTarget && !saliendo && e.currentTarget.close()
+        }
+        className="m-auto w-[min(92vw,26rem)] rounded-2xl bg-paper p-0 text-ink backdrop:bg-ink/70"
+      >
+        <div className="p-7">
+          <h2 id="salir-titulo" className="font-display text-2xl">
+            ¿Cambiar tu pedido?
+          </h2>
+          <p className="mt-2 text-base leading-relaxed text-ink/70">
+            Liberamos tus platos y regresas a elegir. Si alguien más los reserva
+            mientras tanto, podrían ya no estar.
+          </p>
+          <div className="mt-6 grid gap-3">
+            <button
+              type="button"
+              onClick={volver}
+              disabled={saliendo}
+              className={`h-12 rounded-full bg-ink font-medium text-paper transition-colors hover:bg-sun disabled:opacity-60 ${focus}`}
+            >
+              {saliendo ? "Liberando platos…" : "Sí, cambiar pedido"}
+            </button>
+            <form method="dialog">
+              <button
+                disabled={saliendo}
+                className={`h-12 w-full rounded-full font-medium ring-1 ring-ink/30 transition-colors hover:bg-ink hover:text-paper ${focus}`}
+              >
+                No, seguir con el pago
+              </button>
+            </form>
+          </div>
+        </div>
+      </dialog>
+    </>
+  );
+}
+
+// Reloj circular. En los últimos 5 minutos se pone rojo y late.
+function Reloj({ segundos, total }: { segundos: number; total: number }) {
+  const mm = String(Math.floor(segundos / 60)).padStart(2, "0");
+  const ss = String(segundos % 60).padStart(2, "0");
+  const r = 52;
+  const vuelta = 2 * Math.PI * r;
+  const parte = Math.min(1, segundos / total);
+  const urgente = segundos <= POCO_TIEMPO_SEG;
+  return (
+    <div
+      role="timer"
+      aria-label={`Tiempo para pagar: ${Math.floor(segundos / 60)} minutos y ${segundos % 60} segundos`}
+      className="relative grid size-24 shrink-0 place-items-center sm:size-32"
+    >
+      <svg
+        viewBox="0 0 120 120"
+        className="absolute inset-0 -rotate-90"
+        aria-hidden="true"
+      >
+        <circle
+          cx="60"
+          cy="60"
+          r={r}
+          fill="none"
+          strokeWidth="6"
+          className="stroke-paper/15"
+        />
+        <circle
+          cx="60"
+          cy="60"
+          r={r}
+          fill="none"
+          strokeWidth="6"
+          strokeLinecap="round"
+          strokeDasharray={vuelta}
+          strokeDashoffset={vuelta * (1 - parte)}
+          className={`transition-[stroke-dashoffset] duration-1000 ease-linear ${urgente ? "stroke-sun" : "stroke-paper"}`}
+        />
+      </svg>
+      <div className="text-center">
+        <p
+          className={`text-xl font-semibold tabular-nums sm:text-3xl ${urgente ? "text-sun motion-safe:animate-pulse" : ""}`}
+        >
+          {mm}:{ss}
+        </p>
+        <p className="text-[0.65rem] text-paper/60 sm:text-xs">para pagar</p>
+      </div>
+    </div>
+  );
+}
+
+// Botón "Copiar" con confirmación breve
+function Copiar({ texto, etiqueta }: { texto: string; etiqueta: string }) {
+  const [estado, setEstado] = useState<"" | "ok" | "error">("");
+  useEffect(() => {
+    if (!estado) return;
+    const t = setTimeout(() => setEstado(""), 2000);
+    return () => clearTimeout(t);
+  }, [estado]);
+  return (
+    <button
+      type="button"
+      onClick={() =>
+        navigator.clipboard
+          .writeText(texto)
+          .then(() => setEstado("ok"))
+          .catch(() => setEstado("error"))
+      }
+      aria-label={`Copiar ${etiqueta}`}
+      className={`inline-flex h-10 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors ${focus} ${
+        estado === "ok"
+          ? "bg-ink text-paper"
+          : "ring-1 ring-ink/25 hover:bg-ink hover:text-paper"
+      }`}
+    >
+      {estado === "ok"
+        ? "✓ Copiado"
+        : estado === "error"
+          ? "No se pudo"
+          : "Copiar"}
+      <span aria-live="polite" className="sr-only">
+        {estado === "ok" ? `${etiqueta} copiado` : ""}
+      </span>
+    </button>
+  );
+}
+
+function Pin() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className="shrink-0 text-sun"
+    >
+      <path d="M12 21s-7-6.1-7-11a7 7 0 0 1 14 0c0 4.9-7 11-7 11z" />
+      <circle cx="12" cy="10" r="2.5" />
+    </svg>
+  );
+}
+
+// Foto pequeña del plato (se carga al aparecer); sin foto, su inicial
+function FotoPlato({
+  producto,
+}: {
+  producto: { id_producto: string; nombre: string; imagen_url: string | null };
+}) {
+  const [rota, setRota] = useState(false);
+  if (!producto.imagen_url || rota) {
+    return (
+      <span
+        aria-hidden="true"
+        className="grid size-12 shrink-0 place-items-center rounded-full bg-sun/10 font-display text-lg text-sun"
+      >
+        {producto.nombre.charAt(0).toUpperCase()}
+      </span>
+    );
+  }
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- imagen del API
+    <img
+      src={imagenProducto(producto.id_producto)}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      width={48}
+      height={48}
+      onError={() => setRota(true)}
+      className="size-12 shrink-0 rounded-full bg-mist/15 object-cover"
+    />
+  );
+}
+
+function IconoReloj() {
+  return (
+    <svg
+      width="28"
+      height="28"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 2" />
+    </svg>
+  );
+}
+
+function Estado({
+  icono,
+  titulo,
+  texto,
+  children,
+}: {
+  icono: React.ReactNode;
+  titulo: string;
+  texto: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <section className="grid justify-items-center rounded-2xl border border-ink/15 px-6 py-12 text-center sm:px-10">
+      {icono}
+      <h2 className="mt-6 font-display text-3xl font-normal">{titulo}</h2>
+      <p className="mt-3 max-w-md text-lg leading-relaxed text-ink/70">
+        {texto}
+      </p>
+      {children}
+    </section>
+  );
+}
+
+function BotonPrimario({
+  href,
+  children,
+}: {
+  href: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <Link
+      href={href}
+      className={`inline-flex h-12 items-center rounded-full bg-ink px-6 font-medium text-paper transition-colors hover:bg-sun ${focus}`}
+    >
+      {children}
+    </Link>
+  );
+}
+
+function BotonSecundario({
+  href,
+  children,
+}: {
+  href: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <Link
+      href={href}
+      className={`inline-flex h-12 items-center rounded-full px-6 font-medium ring-1 ring-ink/30 transition-colors hover:bg-ink hover:text-paper ${focus}`}
+    >
+      {children}
+    </Link>
   );
 }
 

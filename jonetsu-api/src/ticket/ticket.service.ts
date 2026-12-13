@@ -282,7 +282,9 @@ export class TicketService implements OnModuleInit, OnModuleDestroy {
           include: {
             producto: {
               select: {
+                id_producto: true,
                 nombre: true,
+                imagen_url: true,
               },
             },
           },

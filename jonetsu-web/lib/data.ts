@@ -7,6 +7,16 @@ export type Servicio = {
   fecha: string; // "YYYY-MM-DD"
   descripcion: string; // lugar donde se hace y qué platos, breve
   imagenUrl?: string | null;
+  horarios?: HorarioResumen[]; // vienen con GET /eventos
+};
+
+// Resumen de un horario para la tarjeta del servicio
+export type HorarioResumen = {
+  id: string;
+  hora: string; // ya en 12 horas, ej. "12:00 pm"
+  abierto: boolean;
+  disponibles: number; // platos que aún se pueden pedir (sin contar bebidas)
+  total: number;
 };
 
 export type Plato = {

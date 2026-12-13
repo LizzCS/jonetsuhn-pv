@@ -1,7 +1,7 @@
 // Cliente del API (jonetsu-api)
 // La URL sale de NEXT_PUBLIC_API_URL en .env.local
 
-import type { Plato, Servicio } from "./data";
+import type { HorarioResumen, Plato, Servicio } from "./data";
 import type { Sesion } from "./session";
 import { formatHora, type EstadoTicket, type TicketResumen } from "./tickets";
 
@@ -97,6 +97,7 @@ export type DisponibilidadApi = {
   imagen_url?: string | null;
   cupo_total: number;
   disponibles: number;
+  categoria?: { nombre?: string } | string | null;
 };
 
 export type HorarioApi = {
@@ -133,6 +134,22 @@ function aServicio(e: EventoApi): Servicio {
     fecha: soloFecha(e.fecha),
     descripcion: e.descripcion ?? "",
     imagenUrl: e.imagen_url ? `${API_URL}/eventos/${e.id_evento}/imagen` : null,
+    horarios: (e.horarios ?? []).map(aHorarioResumen),
+  };
+}
+
+// Las bebidas no cuentan para "quedan X platos"
+const esBebida = (c: DisponibilidadApi["categoria"]) =>
+  (typeof c === "string" ? c : (c?.nombre ?? "")).trim().toLowerCase().startsWith("bebida");
+
+function aHorarioResumen(h: HorarioApi): HorarioResumen {
+  const platos = h.productos.filter((p) => !esBebida(p.categoria));
+  return {
+    id: h.id_horario,
+    hora: hora12(h.hora),
+    abierto: h.abierto,
+    disponibles: platos.reduce((n, p) => n + p.disponibles, 0),
+    total: platos.reduce((n, p) => n + p.cupo_total, 0),
   };
 }
 
@@ -244,7 +261,10 @@ type TicketApi = {
   id_ticket: string;
   codigo_acceso: string;
   estado: EstadoTicket;
-  horario: { hora: string; evento: { nombre: string; fecha: string } };
+  horario: {
+    hora: string;
+    evento: { id_evento: string; nombre: string; fecha: string; imagen_url: string | null };
+  };
   items: {
     id_item: string;
     cantidad: number;
@@ -254,11 +274,13 @@ type TicketApi = {
 };
 
 export async function getMisTickets(): Promise<TicketResumen[]> {
-  const tickets = await api<TicketApi[]>("/tickets");
+  // Solo los de la cuenta con sesión (también si es admin)
+  const tickets = await api<TicketApi[]>("/tickets/mios");
   return tickets.map((t) => ({
     id: t.id_ticket,
     codigoAcceso: t.codigo_acceso,
     servicio: t.horario.evento.nombre,
+    imagenUrl: imagenEvento(t.horario.evento),
     fecha: soloFecha(t.horario.evento.fecha),
     hora: soloHora(t.horario.hora),
     estado: t.estado,
@@ -291,8 +313,9 @@ export type CrearTicketPayload = {
   id_horario: string;
   items: { id_producto: string; cantidad: number }[];
   notas?: string;
-  // Sin sesión, el API pide los datos del invitado (ver CreateTicketDto):
-  // invitado?: { ... };
+  // Sin sesión (invitado), el API pide sus datos de contacto (ver CreateTicketDto).
+  // Con sesión se ignoran: el pedido queda a nombre de la cuenta.
+  invitado?: { nombre: string; apellido: string; email: string; telefono: string };
 };
 
 // Lo que devuelve POST /tickets (ticket + items)
@@ -315,7 +338,13 @@ export type TicketDetalleApi = {
     id_horario: string;
     id_evento: string;
     hora: string;
-    evento: { nombre: string; fecha: string };
+    evento: {
+      id_evento: string;
+      nombre: string;
+      fecha: string;
+      imagen_url: string | null;
+      descripcion: string | null;
+    };
   };
   items: {
     id_item: string;
@@ -323,8 +352,21 @@ export type TicketDetalleApi = {
     precio_unitario: string | number;
     producto: { nombre: string };
   }[];
-  pagos: { estado: string }[];
+  pagos: {
+    id_pago: string;
+    estado: "pendiente" | "verificado" | "rechazado" | "reembolsado";
+    comprobante_url: string | null;
+    motivo_rechazo: string | null;
+    created_at: string;
+  }[];
 };
+
+// Foto del servicio (pública); null si el evento no tiene imagen
+export const imagenEvento = (e: { id_evento: string; imagen_url: string | null }) =>
+  e.imagen_url ? `${API_URL}/eventos/${e.id_evento}/imagen` : null;
+
+// Imagen del comprobante: solo la ve el dueño del pedido o un admin (cookie)
+export const comprobanteUrl = (id_pago: string) => `${API_URL}/pagos/${id_pago}/comprobante`;
 
 // POST /tickets: reserva los cupos y arranca el plazo de pago
 export function crearTicket(payload: CrearTicketPayload) {

@@ -60,6 +60,14 @@ export class TicketController {
     return this.ticketService.findAll(filtros, acceso);
   }
 
+  // GET /tickets/mios  (historial del perfil: solo los de la cuenta con sesión,
+  // también para el admin). Va antes de :id para que "mios" no se tome como id.
+  @Get('mios')
+  @ConAcceso()
+  findMios(@AccesoActual() acceso: Acceso) {
+    return this.ticketService.findMios(acceso);
+  }
+
   // GET /tickets/:id  (admin o dueño)
   @Get(':id')
   @ConAcceso()

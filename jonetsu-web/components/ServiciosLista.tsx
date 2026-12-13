@@ -6,6 +6,36 @@ import ImageSlot from "./ImageSlot";
 import Reveal from "./Reveal";
 import { formatFecha, type Servicio } from "@/lib/data";
 import { verificarSesion } from "@/lib/api";
+import { conSiguiente } from "@/lib/formularios";
+import { cerrarSesion, useSesion } from "@/lib/session";
+import { INSTAGRAM, WHATSAPP } from "@/lib/contenido";
+
+type Estado = "abierto" | "ultimos" | "agotado" | "pronto";
+
+const ETIQUETA: Record<Estado, string> = {
+  abierto: "Cupos disponibles",
+  ultimos: "Últimos cupos",
+  agotado: "Agotado",
+  pronto: "Horarios por anunciar",
+};
+
+const ESTILO: Record<Estado, string> = {
+  abierto: "bg-paper text-ink",
+  ultimos: "bg-sun text-paper",
+  agotado: "bg-ink text-paper",
+  pronto: "bg-paper text-ink",
+};
+
+// Estado del servicio según los platos que quedan en sus horarios abiertos
+function estadoDe(s: Servicio): Estado {
+  const horarios = s.horarios ?? [];
+  if (horarios.length === 0) return "pronto";
+  const abiertos = horarios.filter((h) => h.abierto && h.disponibles > 0);
+  if (abiertos.length === 0) return "agotado";
+  const quedan = abiertos.reduce((n, h) => n + h.disponibles, 0);
+  const total = abiertos.reduce((n, h) => n + h.total, 0);
+  return quedan <= Math.max(3, total * 0.2) ? "ultimos" : "abierto";
+}
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sun";
@@ -20,13 +50,24 @@ export default function ServiciosLista({
   const [hasta, setHasta] = useState("");
 
   const [isLoggedIn, setIsLoggedIn] = useState(false);
-  const [authChecked, setAuthChecked] = useState(false);
+  const sesion = useSesion();
+  // Puede reservar quien tiene cuenta con sesión o siguió como invitado.
+  // Los demás van a /login y vuelven a este servicio al terminar
+  // (si ya tenían sesión, /login los regresa solo).
+  const puedeReservar = isLoggedIn || sesion?.tipo === "invitado";
 
   useEffect(() => {
     verificarSesion()
-      .then(setIsLoggedIn)
-      .finally(() => setAuthChecked(true));
-  }, []);
+      .then((ok) => {
+        setIsLoggedIn(ok);
+        // La pestaña recordaba una cuenta pero su sesión ya venció: se olvida,
+        // para que /login no la mande de vuelta aquí sin pedir la contraseña
+        if (!ok && sesion?.tipo === "cliente") cerrarSesion();
+      })
+      .catch(() => setIsLoggedIn(false));
+  }, [sesion?.tipo]);
+
+  const filtrando = Boolean(desde || hasta);
 
   const visibles = useMemo(
     () =>
@@ -123,45 +164,122 @@ export default function ServiciosLista({
       )}
 
       {visibles.length === 0 ? (
-        <p className="mt-16 text-center text-lg text-ink/70">
-          No hay servicios en esas fechas. Cambia el rango o limpia el filtro.
-        </p>
+        filtrando ? (
+          <p className="mt-16 text-center text-lg text-ink/70">
+            No hay servicios en esas fechas. Cambia el rango o limpia el filtro.
+          </p>
+        ) : (
+          <div className="mx-auto mt-16 max-w-xl rounded-2xl bg-mist/10 px-6 py-12 text-center">
+            <span aria-hidden="true" className="mx-auto block size-4 rounded-full bg-sun" />
+            <p className="mt-6 font-display text-2xl">Pronto anunciaremos el próximo pop-up</p>
+            <p className="mt-3 text-lg leading-relaxed text-ink/70">
+              Síguenos para enterarte primero y reservar antes de que se acaben los cupos.
+            </p>
+            <div className="mt-8 flex flex-wrap justify-center gap-3">
+              <a href={WHATSAPP.url} target="_blank" rel="noopener noreferrer" className={`rounded-full bg-ink px-6 py-3 font-medium text-paper transition-colors hover:bg-sun ${focus}`}>
+                WhatsApp <span aria-hidden="true">↗</span>
+              </a>
+              <a href={INSTAGRAM.url} target="_blank" rel="noopener noreferrer" className={`rounded-full px-6 py-3 font-medium ring-1 ring-ink/30 transition-colors hover:bg-ink hover:text-paper ${focus}`}>
+                {INSTAGRAM.usuario} <span aria-hidden="true">↗</span>
+              </a>
+            </div>
+          </div>
+        )
       ) : (
         <ul className="mt-12 grid gap-x-8 gap-y-14 sm:grid-cols-2">
-          {visibles.map((s, i) => (
-            <li key={s.id}>
-              <Reveal delay={(i % 2) * 120}>
-                <Link
-                  href={
-                    !authChecked
-                      ? "#"
-                      : isLoggedIn
-                        ? `/horario/${s.id}`
-                        : "/login"
-                  }
-                  onClick={(e) => {
-                    if (!authChecked) e.preventDefault();
-                  }}
-                  className={`group block rounded-2xl ${focus}`}
-                >
-                  <ImageSlot
-                    src={s.imagenUrl}
-                    alt={s.nombre}
-                    className="aspect-[4/3]"
-                  />
-                  <h3 className="mt-5 font-display text-xl font-normal underline-offset-4 decoration-sun decoration-2 group-hover:underline">
-                    {s.nombre}
-                  </h3>
-                  <p className="mt-1 text-base text-ink/60">
-                    {formatFecha(s.fecha)}
-                  </p>
-                  <p className="mt-3 max-w-md text-base leading-relaxed text-ink/70">
-                    {s.descripcion}
-                  </p>
-                </Link>
-              </Reveal>
-            </li>
-          ))}
+          {visibles.map((s, i) => {
+            const estado = estadoDe(s);
+            const horarios = s.horarios ?? [];
+            const destino = `/horario/${s.id}`;
+            const accion = estado === "agotado" || estado === "pronto" ? "Ver servicio" : "Reservar";
+            return (
+              <li key={s.id}>
+                <Reveal delay={(i % 2) * 120}>
+                  <Link
+                    href={puedeReservar ? destino : conSiguiente("/login", destino)}
+                    className={`group block rounded-2xl ${focus}`}
+                  >
+                    <div className="relative overflow-hidden rounded-2xl">
+                      <ImageSlot
+                        src={s.imagenUrl}
+                        alt={s.nombre}
+                        className="aspect-[4/3] transition-transform duration-700 ease-out motion-safe:group-hover:scale-105"
+                      />
+                      <span className={`absolute top-4 left-4 inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-medium shadow-sm ${ESTILO[estado]}`}>
+                        {estado === "ultimos" && (
+                          <span aria-hidden="true" className="relative flex size-2">
+                            <span className="absolute inline-flex size-full rounded-full bg-paper opacity-75 motion-safe:animate-ping" />
+                            <span className="relative inline-flex size-2 rounded-full bg-paper" />
+                          </span>
+                        )}
+                        {ETIQUETA[estado]}
+                      </span>
+                    </div>
+
+                    <h3 className="mt-5 font-display text-xl font-normal underline-offset-4 decoration-sun decoration-2 group-hover:underline">
+                      {s.nombre}
+                    </h3>
+                    <p className="mt-1 text-base text-ink/60">
+                      {formatFecha(s.fecha)}
+                    </p>
+
+                    {horarios.length > 0 && (
+                      <ul aria-label="Horarios" className="mt-4 flex flex-wrap gap-2">
+                        {horarios.map((h) => {
+                          const lleno = !h.abierto || h.disponibles === 0;
+                          return (
+                            <li
+                              key={h.id}
+                              className={`rounded-full px-3 py-1.5 text-sm ${
+                                lleno ? "bg-ink/5 text-ink/45" : "bg-mist/15 text-ink"
+                              }`}
+                            >
+                              <span className={lleno ? "line-through" : "font-medium"}>{h.hora}</span>
+                              <span className="text-ink/60">
+                                {" · "}
+                                {lleno
+                                  ? h.abierto ? "agotado" : "cerrado"
+                                  : `${h.disponibles} ${h.disponibles === 1 ? "plato" : "platos"}`}
+                              </span>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+
+                    {s.descripcion && (
+                      <p className="mt-4 max-w-md text-base leading-relaxed text-ink/70">
+                        {s.descripcion}
+                      </p>
+                    )}
+
+                    {/* Botón con texto que "rueda" al pasar el mouse */}
+                    <span
+                      className={`mt-6 inline-flex h-11 items-center overflow-hidden rounded-full px-6 text-base font-medium transition-colors ${
+                        accion === "Reservar"
+                          ? "bg-ink text-paper group-hover:bg-sun"
+                          : "ring-1 ring-ink/30 group-hover:bg-ink group-hover:text-paper"
+                      }`}
+                    >
+                      <span className="relative block overflow-hidden">
+                        <span className="block transition-transform duration-500 ease-out motion-safe:group-hover:-translate-y-full">
+                          {accion} <span aria-hidden="true">→</span>
+                        </span>
+                        <span aria-hidden="true" className="absolute inset-0 block translate-y-full transition-transform duration-500 ease-out motion-safe:group-hover:translate-y-0">
+                          {accion} →
+                        </span>
+                      </span>
+                    </span>
+                    {!puedeReservar && accion === "Reservar" && (
+                      <p className="mt-2 text-sm text-ink/55">
+                        Te pediremos iniciar sesión o tus datos como invitado.
+                      </p>
+                    )}
+                  </Link>
+                </Reveal>
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>

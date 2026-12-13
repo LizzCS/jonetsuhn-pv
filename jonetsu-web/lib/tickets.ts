@@ -12,6 +12,7 @@ export type TicketResumen = {
   id: string;
   codigoAcceso: string;
   servicio: string;
+  imagenUrl: string | null;
   fecha: string; // "YYYY-MM-DD"
   hora: string; // "HH:MM"
   estado: EstadoTicket;

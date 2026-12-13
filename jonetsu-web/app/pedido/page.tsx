@@ -26,6 +26,8 @@ import {
   type HorarioApi,
 } from "@/lib/api";
 import type { Plato } from "@/lib/data";
+import { conSiguiente } from "@/lib/formularios";
+import { cerrarSesion, useSesion } from "@/lib/session";
 
 // app/pedido/page.tsx
 // Se llega desde la página de horarios con:
@@ -64,6 +66,7 @@ function Pedidos() {
   const params = useSearchParams();
   const servicioId = params.get("servicio");
   const horarioId = params.get("horario");
+  const sesion = useSesion();
 
   const [evento, setEvento] = useState<EventoApi | null>(null);
   const [horario, setHorario] = useState<HorarioApi | null>(null);
@@ -162,11 +165,22 @@ function Pedidos() {
         id_horario: horario.id_horario,
         items: lineas.map((l) => ({ id_producto: l.id, cantidad: l.cant })),
         ...(notas.trim() && { notas: notas.trim() }),
+        // Invitado: el API crea el pedido con sus datos y le da acceso por cookie
+        ...(sesion?.tipo === "invitado" && {
+          invitado: {
+            nombre: sesion.nombre,
+            apellido: sesion.apellido,
+            email: sesion.email,
+            telefono: sesion.telefono,
+          },
+        }),
       });
 
       router.push(`/confirmacion-pedido/${ticket.id_ticket}`);
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
+        // La sesión de la cuenta venció: se olvida para poder entrar de nuevo
+        if (sesion?.tipo === "cliente") cerrarSesion();
         setSinSesion(true);
       } else if (e instanceof ApiError && e.status === 409) {
         // Cupos o horario cambiaron: refresca las cantidades disponibles
@@ -484,10 +498,10 @@ function Pedidos() {
                     sx={{ mt: 2, borderRadius: 0 }}
                     action={
                       sinSesion ? (
-                        // Ajusta la ruta a la de tu página de inicio de sesión
+                        // Vuelve a este mismo pedido después de entrar
                         <Button
                           component={Link}
-                          href="/login"
+                          href={conSiguiente("/login", `/pedido?${params.toString()}`)}
                           color="inherit"
                           size="small"
                         >

@@ -3,7 +3,7 @@ import Reveal from "@/components/Reveal";
 import LetrasMascara from "@/components/efectos/LetrasMascara";
 import HistoriaHorizontal from "@/components/efectos/HistoriaHorizontal";
 import PreguntasFrecuentes from "@/components/PreguntasFrecuentes";
-import { HISTORIA, INSTAGRAM, NOSOTROS } from "@/lib/contenido";
+import { HISTORIA, INSTAGRAM, NOSOTROS, WHATSAPP } from "@/lib/contenido";
 import fotoEspalda from "@/assets/fotos/jonetsu-espalda.webp";
 import fotoChef from "@/assets/fotos/chef-mauricio.webp";
 import fotoRamen from "@/assets/fotos/ramen-detalle.webp";
@@ -141,16 +141,26 @@ export default function SobreNosotrosPage() {
             Contáctanos
           </h2>
           <p className="mt-5 text-lg leading-relaxed text-paper/70">
-            ¿Tienes dudas sobre un pedido o quieres cotizar un catering para tu evento? Escríbenos por Instagram.
+            ¿Tienes dudas sobre un pedido o quieres cotizar un catering para tu evento? Escríbenos por WhatsApp o Instagram.
           </p>
-          <a
-            href={INSTAGRAM.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-8 inline-block rounded-full bg-sun px-6 py-3 font-medium text-paper transition-colors hover:bg-paper hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sun"
-          >
-            {INSTAGRAM.usuario} <span aria-hidden="true">↗</span>
-          </a>
+          <div className="mt-8 flex flex-wrap justify-center gap-3">
+            <a
+              href={WHATSAPP.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-block rounded-full bg-sun px-6 py-3 font-medium text-paper transition-colors hover:bg-paper hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sun"
+            >
+              WhatsApp {WHATSAPP.numero} <span aria-hidden="true">↗</span>
+            </a>
+            <a
+              href={INSTAGRAM.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-block rounded-full px-6 py-3 font-medium text-paper ring-1 ring-paper/50 transition-colors hover:bg-paper/10 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sun"
+            >
+              {INSTAGRAM.usuario} <span aria-hidden="true">↗</span>
+            </a>
+          </div>
         </Reveal>
       </section>
     </>

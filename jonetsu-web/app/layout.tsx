@@ -11,7 +11,7 @@ import Footer from "@/components/Footer";
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 
 const marcellus = Marcellus({
-  subsets: ["latin"],
+  subsets: ["latin", "latin-ext"], // latin-ext trae la "ō" de Jōnetsu
   weight: "400",
   variable: "--font-marcellus",
 });
@@ -25,7 +25,9 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="es">
+    // data-scroll-behavior: el scroll suave del CSS solo aplica dentro de una
+    // página; al cambiar de página Next sube al inicio de golpe (Next 16)
+    <html lang="es" data-scroll-behavior="smooth">
       <body
         className={`${inter.variable} ${marcellus.variable} font-sans antialiased`}
       >

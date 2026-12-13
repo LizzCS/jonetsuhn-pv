@@ -1,7 +1,7 @@
 "use client";
 
 import Image, { type StaticImageData } from "next/image";
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { useMedia } from "@/lib/useMedia";
 
 type Capitulo = { titulo: string; texto: string; foto: StaticImageData; alt: string };
@@ -17,7 +17,10 @@ export default function HistoriaHorizontal({ titulo, capitulos }: { titulo: stri
   const pista = useRef<HTMLDivElement>(null);
   const barra = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
+  // useLayoutEffect: la altura se pone antes de pintar. Next oculta la página
+  // al salir y la vuelve a mostrar al regresar; si la altura llegara tarde, la
+  // página cambiaría de tamaño justo cuando Next sube al inicio.
+  useLayoutEffect(() => {
     const s = seccion.current, p = pista.current, b = barra.current;
     if (!fijo || !s || !p || !b) return;
 

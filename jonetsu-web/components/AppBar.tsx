@@ -1,6 +1,8 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
+import logo from "@/assets/logo-jonetsu.png";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { useSesion } from "@/lib/session";
@@ -25,19 +27,20 @@ export default function AppBar() {
   return (
     <header className="sticky top-0 z-40 border-b border-ink/10 bg-paper">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
-        {/* Reemplaza este texto por el logo real (public/logo.svg) cuando lo tengas */}
+        {/* Logo oficial, sin fondo (assets/logo-jonetsu.png) */}
         <Link
           href="/"
           onClick={() => setOpen(false)}
           aria-label="Jonetsu, ir al inicio"
-          className={`flex items-center font-display text-xl tracking-[0.18em] ${focus}`}
+          className={`flex shrink-0 items-center ${focus}`}
         >
-          J
-          <span
-            aria-hidden="true"
-            className="mx-[0.12em] inline-block size-[0.78em] rounded-full bg-sun"
+          <Image
+            src={logo}
+            alt=""
+            priority
+            sizes="120px"
+            className="h-5 w-auto"
           />
-          NETSU
         </Link>
 
         <div className="flex items-center gap-10">

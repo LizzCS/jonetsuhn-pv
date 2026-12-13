@@ -1,7 +1,8 @@
+import { INSTAGRAM, WHATSAPP } from "@/lib/contenido";
+
 const social = [
-  { label: "Instagram", href: "https://www.instagram.com/jonetsuhn/" },
-  { label: "WhatsApp", href: "#" },
-  { label: "Facebook", href: "#" },
+  { label: "Instagram", href: INSTAGRAM.url },
+  { label: "WhatsApp", href: WHATSAPP.url },
 ];
 
 export default function Footer() {
@@ -14,6 +15,8 @@ export default function Footer() {
             <li key={label}>
               <a
                 href={href}
+                target="_blank"
+                rel="noopener noreferrer"
                 className="text-base transition-colors hover:text-sun focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sun"
               >
                 {label}

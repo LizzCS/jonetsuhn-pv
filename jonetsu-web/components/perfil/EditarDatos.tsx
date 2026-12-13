@@ -47,6 +47,17 @@ export default function EditarDatos({ sesion }: { sesion: Sesion }) {
       setError("La contraseña debe tener al menos 8 caracteres.");
       return;
     }
+    // Se escribe dos veces para no quedarse con una contraseña mal escrita
+    if (password !== String(f.get("password_repetir") ?? "")) {
+      setError(
+        "Las contraseñas no coinciden. Escríbela igual en los dos campos.",
+      );
+      return;
+    }
+    if (password && conPassword && !actual) {
+      setError("Escribe tu contraseña actual para cambiarla.");
+      return;
+    }
 
     setEnviando(true);
     setError("");
@@ -153,6 +164,17 @@ export default function EditarDatos({ sesion }: { sesion: Sesion }) {
               type="password"
               autoComplete="new-password"
               minLength={8}
+              maxLength={128}
+            />
+            <Campo
+              label={
+                conPassword
+                  ? "Repite la contraseña nueva"
+                  : "Repite la contraseña"
+              }
+              name="password_repetir"
+              type="password"
+              autoComplete="new-password"
               maxLength={128}
             />
           </fieldset>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Campo from "./Campo";
 import { guardarSesion, useMontado, useSesion } from "@/lib/session";
@@ -36,32 +36,32 @@ function texto(f: FormData, campo: string) {
   return String(f.get(campo) ?? "").trim();
 }
 
-// correo → código → (solo si el correo es nuevo) datos.
-// "password" es la otra forma de entrar, para quien creó una contraseña.
-type Paso = "correo" | "codigo" | "datos" | "password";
+// Una sola pantalla para entrar: el correo y, si tiene, la contraseña.
+// Sin contraseña: correo → código → (solo si el correo es nuevo) datos.
+type Paso = "inicio" | "codigo" | "datos";
 
 const TITULOS: Record<Paso, string> = {
-  correo: "Entra con tu correo",
+  inicio: "Inicia sesión",
   codigo: "Revisa tu correo",
   datos: "¡Bienvenido a Jonetsu!",
-  password: "Entra con tu contraseña",
 };
 
-// Una sola forma de entrar para todos: el correo y un código. No hace falta
-// crear cuenta aparte: si el correo es nuevo, se piden sus datos una vez.
+// No hace falta crear cuenta aparte: si el correo es nuevo, se piden sus
+// datos una vez. La contraseña es opcional.
 export default function AccesoForm() {
   const router = useRouter();
   const sesion = useSesion();
   const montado = useMontado();
   const params = useSearchParams();
-  // ?modo=login abre directo la entrada con contraseña (p. ej. el admin)
-  const [paso, setPaso] = useState<Paso>(
-    params.get("modo") === "login" ? "password" : "correo",
-  );
+  const [paso, setPaso] = useState<Paso>("inicio");
   const [email, setEmail] = useState("");
+  // Solo cambia el texto del botón; al enviar se lee lo que hay en el campo
+  const [conPassword, setConPassword] = useState(false);
+  const [passwordFallo, setPasswordFallo] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState("");
   const [aviso, setAviso] = useState("");
+  const formInicio = useRef<HTMLFormElement>(null);
   // Página de la que viene (ej. el pedido que estaba armando)
   const siguiente = destinoSeguro(params.get("siguiente"));
 
@@ -77,6 +77,8 @@ export default function AccesoForm() {
     setPaso(p);
     setError("");
     setAviso("");
+    setPasswordFallo(false);
+    setConPassword(false);
   }
 
   function listo(usuario: UsuarioApi) {
@@ -91,9 +93,9 @@ export default function AccesoForm() {
     setError("");
     try {
       const r = await pedirCodigo(correo);
-      setAviso(`El código vence en ${r.minutos} minutos.`);
       setEmail(correo);
-      setPaso("codigo");
+      ir("codigo");
+      setAviso(`El código vence en ${r.minutos} minutos.`);
     } catch (err) {
       // Ya se mandó uno hace menos de un minuto: ese mismo sirve
       if (
@@ -102,7 +104,7 @@ export default function AccesoForm() {
         /segundos/.test(err.message)
       ) {
         setEmail(correo);
-        setPaso("codigo");
+        ir("codigo");
         setAviso("Usa el código que te mandamos hace un momento.");
       } else {
         setError(mensajeDe(err));
@@ -110,6 +112,40 @@ export default function AccesoForm() {
     } finally {
       setEnviando(false);
     }
+  }
+
+  async function entrar(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const correo = texto(f, "email").toLowerCase();
+    const password = String(f.get("password") ?? "");
+    if (!password) {
+      void enviarCodigo(correo);
+      return;
+    }
+    setEmail(correo);
+    setEnviando(true);
+    setError("");
+    try {
+      listo(await login(correo, password));
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        setError(
+          "No pudimos entrar con esa contraseña. Si es tu primera vez o nunca creaste una, déjala vacía y te mandamos un código.",
+        );
+        setPasswordFallo(true);
+      } else {
+        setError(mensajeDe(err));
+      }
+      setEnviando(false);
+    }
+  }
+
+  // Desde el aviso de contraseña incorrecta: entrar con un código mejor
+  function codigoEnVez() {
+    const campo = formInicio.current?.elements.namedItem("email");
+    if (!(campo instanceof HTMLInputElement) || !campo.reportValidity()) return;
+    void enviarCodigo(campo.value.trim().toLowerCase());
   }
 
   async function verificar(e: React.FormEvent<HTMLFormElement>) {
@@ -155,19 +191,6 @@ export default function AccesoForm() {
     }
   }
 
-  async function entrarConPassword(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const f = new FormData(e.currentTarget);
-    setEnviando(true);
-    setError("");
-    try {
-      listo(await login(texto(f, "email"), String(f.get("password") ?? "")));
-    } catch (err) {
-      setError(mensajeDe(err));
-      setEnviando(false);
-    }
-  }
-
   const alerta = error && (
     <p role="alert" className="text-base text-sun">
       {error}
@@ -180,22 +203,14 @@ export default function AccesoForm() {
         {TITULOS[paso]}
       </h1>
 
-      {paso === "correo" && (
+      {paso === "inicio" && (
         <>
           <p className="mt-4 text-lg leading-relaxed text-ink/70">
             {siguiente
-              ? "Para confirmar tu pedido, escribe tu correo. Te mandamos un código y regresas a donde ibas."
-              : "Te mandamos un código para entrar. Si es tu primera vez, así creas tu cuenta: sin contraseñas."}
+              ? "Para confirmar tu pedido, entra con tu correo. Si no tienes contraseña, te mandamos un código y regresas a donde ibas."
+              : "Con tu correo. Si no tienes contraseña, te mandamos un código."}
           </p>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void enviarCodigo(
-                texto(new FormData(e.currentTarget), "email").toLowerCase(),
-              );
-            }}
-            className="mt-10 grid gap-5"
-          >
+          <form ref={formInicio} onSubmit={entrar} className="mt-10 grid gap-5">
             <Campo
               label="Correo"
               name="email"
@@ -206,23 +221,46 @@ export default function AccesoForm() {
               required
               defaultValue={email}
             />
+            <div className="grid gap-1.5">
+              <Campo
+                label="Contraseña (si tienes una)"
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                aria-describedby="ayuda-password"
+                onChange={(e) => setConPassword(e.currentTarget.value !== "")}
+              />
+              <p id="ayuda-password" className="text-sm text-ink/60">
+                Si no tienes, déjala vacía y te mandamos un código.
+              </p>
+            </div>
             {alerta}
+            {passwordFallo && (
+              <button
+                type="button"
+                onClick={codigoEnVez}
+                disabled={enviando}
+                className={`${enlace} justify-self-start text-base`}
+              >
+                Mándame un código
+              </button>
+            )}
             <button
               type="submit"
               disabled={enviando}
               className={`${boton} mt-2`}
             >
-              {enviando ? "Enviando código…" : "Enviarme un código"}
+              {enviando
+                ? conPassword
+                  ? "Entrando…"
+                  : "Enviando código…"
+                : conPassword
+                  ? "Entrar"
+                  : "Enviarme un código"}
             </button>
-            <p className="text-center text-base text-ink/70">
-              ¿Tienes contraseña?{" "}
-              <button
-                type="button"
-                onClick={() => ir("password")}
-                className={enlace}
-              >
-                Entra con ella
-              </button>
+            <p className="rounded-xl border border-sun/30 bg-sun/10 px-4 py-3 text-center text-base text-ink/80">
+              <strong className="font-medium text-sun">¿Primera vez?</strong>{" "}
+              Escribe tu correo y listo, creamos tu cuenta.
             </p>
           </form>
         </>
@@ -236,6 +274,12 @@ export default function AccesoForm() {
               {email}
             </strong>
             . {aviso}
+          </p>
+          <p className="rounded-xl border border-sun/30 bg-sun/10 px-4 py-3 text-base text-ink/80">
+            <strong className="font-medium text-sun">¿No te llega?</strong> A
+            veces cae en <strong className="font-medium">spam</strong> o en{" "}
+            <strong className="font-medium">promociones</strong>. Revisa ahí
+            antes de pedir otro.
           </p>
           <Campo
             label="Código"
@@ -263,15 +307,12 @@ export default function AccesoForm() {
             </button>
             <button
               type="button"
-              onClick={() => ir("correo")}
+              onClick={() => ir("inicio")}
               disabled={enviando}
               className={enlace}
             >
               Cambiar correo
             </button>
-          </p>
-          <p className="text-center text-sm text-ink/50">
-            ¿No llega? Revisa la carpeta de spam o promociones.
           </p>
         </form>
       )}
@@ -314,41 +355,6 @@ export default function AccesoForm() {
           <button type="submit" disabled={enviando} className={`${boton} mt-2`}>
             {enviando ? "Guardando…" : "Listo, continuar"}
           </button>
-        </form>
-      )}
-
-      {paso === "password" && (
-        <form onSubmit={entrarConPassword} className="mt-10 grid gap-5">
-          <Campo
-            label="Correo"
-            name="email"
-            type="email"
-            autoComplete="email"
-            maxLength={254}
-            required
-            defaultValue={email}
-          />
-          <Campo
-            label="Contraseña"
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            required
-          />
-          {alerta}
-          <button type="submit" disabled={enviando} className={`${boton} mt-2`}>
-            {enviando ? "Entrando…" : "Entrar"}
-          </button>
-          <p className="text-center text-base text-ink/70">
-            ¿No tienes o no recuerdas tu contraseña?{" "}
-            <button
-              type="button"
-              onClick={() => ir("correo")}
-              className={enlace}
-            >
-              Entra con un código
-            </button>
-          </p>
         </form>
       )}
     </section>

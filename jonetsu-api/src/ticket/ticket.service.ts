@@ -632,9 +632,7 @@ export class TicketService implements OnModuleInit, OnModuleDestroy {
   // El dueño es el usuario de la sesión (se entra con el correo y un código)
   private duenoDelPedido(acceso: Acceso): string {
     if (!acceso.usuario) {
-      throw new UnauthorizedException(
-        'Entra con tu correo para hacer el pedido',
-      );
+      throw new UnauthorizedException('Inicia sesión para hacer el pedido');
     }
 
     return acceso.usuario.sub;

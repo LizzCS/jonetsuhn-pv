@@ -105,7 +105,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
               setSaliendo(true);
               await logout().catch(() => {});
               cerrarSesion();
-              router.push("/login?modo=login&siguiente=%2Fadmin%2Fservicios");
+              router.push("/login?siguiente=%2Fadmin%2Fservicios");
             }}
             className={`rounded-full bg-ink px-5 py-2.5 text-sm font-medium text-paper transition-colors hover:bg-sun disabled:opacity-60 ${focus}`}
           >

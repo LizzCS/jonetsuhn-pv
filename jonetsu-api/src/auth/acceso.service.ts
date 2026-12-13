@@ -6,14 +6,12 @@ import { rol_user } from '../generated/prisma/enums.js';
 import type { UsuarioToken } from './decorators/usuario.decorator.js';
 import {
   COOKIE_INVITADO,
+  COOKIE_REGISTRO,
   COOKIE_SESION,
-  DIAS_ACCESO_INVITADO,
-  MAX_TICKETS_INVITADO,
+  MINUTOS_REGISTRO_PENDIENTE,
   opcionesCookie,
 } from './acceso.js';
-import type { Acceso, TokenInvitado } from './acceso.js';
-
-const MS_POR_DIA = 24 * 60 * 60 * 1000;
+import type { Acceso, TokenInvitado, TokenRegistro } from './acceso.js';
 
 @Injectable()
 export class AccesoService {
@@ -31,23 +29,35 @@ export class AccesoService {
     return { usuario, ticketsInvitado };
   }
 
-  // Agrega el ticket a la cookie del invitado (conserva los anteriores)
-  async darAccesoInvitado(res: Response, acceso: Acceso, id_ticket: string) {
-    const tickets = [
-      ...acceso.ticketsInvitado.filter((id) => id !== id_ticket),
-      id_ticket,
-    ].slice(-MAX_TICKETS_INVITADO);
-
-    const payload: TokenInvitado = { tipo: 'invitado', tickets };
+  // Correo nuevo ya comprobado con el código: por unos minutos puede
+  // completar sus datos para crear la cuenta
+  async darRegistroPendiente(res: Response, email: string) {
+    const payload: TokenRegistro = { tipo: 'registro', email };
     const token = await this.jwt.signAsync(payload, {
-      expiresIn: `${DIAS_ACCESO_INVITADO}d`,
+      expiresIn: `${MINUTOS_REGISTRO_PENDIENTE}m`,
     });
 
     res.cookie(
-      COOKIE_INVITADO,
+      COOKIE_REGISTRO,
       token,
-      opcionesCookie(DIAS_ACCESO_INVITADO * MS_POR_DIA),
+      opcionesCookie(MINUTOS_REGISTRO_PENDIENTE * 60 * 1000),
     );
+  }
+
+  async leerRegistroPendiente(
+    token: string | undefined,
+  ): Promise<string | undefined> {
+    if (!token) return undefined;
+
+    try {
+      const payload = await this.jwt.verifyAsync<Partial<TokenRegistro>>(token);
+
+      return payload.tipo === 'registro' && typeof payload.email === 'string'
+        ? payload.email
+        : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   private async leerSesion(
@@ -68,6 +78,7 @@ export class AccesoService {
     }
   }
 
+  // Pedidos hechos como invitado antes de la entrada con código
   private async leerInvitado(token: string | undefined): Promise<string[]> {
     if (!token) return [];
 
@@ -84,7 +95,7 @@ export class AccesoService {
 }
 
 // Un token de sesión trae sub y un rol válido, y nunca "tipo"
-// (así un token de invitado no sirve como sesión)
+// (así un token de invitado o de registro no sirve como sesión)
 export function esTokenSesion(payload: {
   sub?: unknown;
   role?: unknown;

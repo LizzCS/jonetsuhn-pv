@@ -1,5 +1,5 @@
-// Selección del pedido guardada mientras la persona inicia sesión o entra
-// como invitado (sessionStorage: solo vive en esta pestaña). Guarda ids y
+// Selección del pedido guardada mientras la persona entra con su correo
+// (sessionStorage: solo vive en esta pestaña). Guarda ids y
 // cantidades, nunca datos personales; al volver se valida contra los cupos
 // reales del horario, porque mientras tanto otras personas pudieron reservar.
 

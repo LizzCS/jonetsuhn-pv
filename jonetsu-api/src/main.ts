@@ -1,6 +1,7 @@
 import 'dotenv/config';
 
 import { HttpAdapterHost, NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 
 import { AppModule } from './app.module.js';
 import { PrismaErrorFilter } from './common/prisma-error.filter.js';
@@ -9,7 +10,14 @@ import cookieParser from 'cookie-parser';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+
+  // Detrás de un proxy (Render, Railway, Nginx…) la IP real viene en
+  // X-Forwarded-For. TRUST_PROXY=1 hace que el límite de peticiones use esa
+  // IP y no la del proxy (que sería la misma para todos).
+  if (process.env.TRUST_PROXY) {
+    app.set('trust proxy', Number(process.env.TRUST_PROXY) || true);
+  }
 
   app.use(cookieParser());
 

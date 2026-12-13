@@ -14,6 +14,7 @@ import { PagoModule } from './pago/pago.module.js';
 import { ProductoModule } from './producto/producto.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { ConfigModule } from '@nestjs/config';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { CorreoModule } from './correo/correo.module.js';
 import { ChatModule } from './chat/chat.module.js';
 
@@ -22,6 +23,12 @@ import { ChatModule } from './chat/chat.module.js';
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: '.env',
+    }),
+    // Límite de peticiones: solo donde se usa @LimitePorMinuto()
+    ThrottlerModule.forRoot({
+      throttlers: [{ ttl: 60_000, limit: 60 }],
+      errorMessage:
+        'Hiciste demasiados intentos seguidos. Espera un minuto e intenta de nuevo',
     }),
     PrismaModule,
     CorreoModule,

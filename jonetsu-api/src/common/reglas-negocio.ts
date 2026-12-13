@@ -38,7 +38,20 @@ export const CODIGO_ALFABETO = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 export const CODIGO_LONGITUD = 8;
 export const CODIGO_FORMATO = /^[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}$/;
 
-// Verificación del correo al registrarse: código de 6 dígitos
+// Entrar con el correo: código de 6 dígitos
 export const MINUTOS_CODIGO_VERIFICACION = 15;
 export const MAX_INTENTOS_CODIGO = 5;
 export const SEGUNDOS_ENTRE_CODIGOS = 60;
+
+// Topes para que nadie aparte todos los cupos de un horario
+// (no aplican al admin)
+export const MAX_PRODUCTOS_POR_PEDIDO = 10;
+export const MAX_RESERVAS_SIN_PAGAR = 1;
+
+// Límite de peticiones por IP en los endpoints sensibles (por minuto)
+export const LIMITE_POR_MINUTO = {
+  codigos: 5, // mandar códigos al correo
+  verificar: 10, // escribir un código
+  login: 10,
+  pedidos: 10, // crear pedidos y subir comprobantes
+};

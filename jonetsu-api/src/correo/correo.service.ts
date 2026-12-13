@@ -58,12 +58,12 @@ export class CorreoService implements OnModuleInit {
       );
   }
 
-  // Código para verificar el correo al registrarse. Devuelve true si se
+  // Código para entrar con el correo. Devuelve true si se
   // envió. Sin SMTP y fuera de producción, el código se muestra en la
-  // consola para poder probar el registro en local.
+  // consola para poder probar la entrada en local.
   async enviarCodigoVerificacion(
     email: string,
-    nombre: string,
+    nombre: string | null,
     codigo: string,
   ): Promise<boolean> {
     if (!this.transporter) {

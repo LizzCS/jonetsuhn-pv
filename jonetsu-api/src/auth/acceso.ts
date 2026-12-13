@@ -11,20 +11,28 @@ import type { UsuarioToken } from './decorators/usuario.decorator.js';
 // Cookie de la sesión de una cuenta (login)
 export const COOKIE_SESION = 'access_token';
 
-// Cookie de un invitado: solo da acceso a los tickets que él creó
+// Cookie de un invitado: solo da acceso a los tickets que él creó.
+// Ya no se emite (ahora se entra con el correo y un código), pero se
+// sigue leyendo para los pedidos que se hicieron así antes.
 export const COOKIE_INVITADO = 'ticket_token';
 
-// Cuánto dura el acceso de un invitado a sus tickets
-export const DIAS_ACCESO_INVITADO = 7;
-
-// Máximo de tickets que guarda la cookie de un invitado (los más nuevos)
-export const MAX_TICKETS_INVITADO = 20;
+// Correo recién comprobado con un código que aún no tiene cuenta: deja
+// completar nombre, apellido y teléfono (POST /auth/completar)
+export const COOKIE_REGISTRO = 'registro_pendiente';
+export const MINUTOS_REGISTRO_PENDIENTE = 15;
 
 // Payload firmado en la cookie del invitado. "tipo" lo distingue de un
 // token de sesión para que no se pueda usar uno en lugar del otro.
 export interface TokenInvitado {
   tipo: 'invitado';
   tickets: string[];
+}
+
+// Payload de la cookie del registro pendiente (otro "tipo": no sirve como
+// sesión ni como acceso a tickets)
+export interface TokenRegistro {
+  tipo: 'registro';
+  email: string;
 }
 
 // Quién hace la petición. Puede tener sesión, cookie de invitado, ambas

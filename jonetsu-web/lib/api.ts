@@ -191,17 +191,12 @@ export type UsuarioApi = {
   telefono: string;
   email: string;
   rol: "cliente" | "admin";
-};
-
-export type DatosRegistro = {
-  nombre: string;
-  apellido: string;
-  email: string;
-  telefono: string;
-  password: string;
+  con_password?: boolean; // solo GET /users/:id
 };
 
 type RespuestaCodigo = { message: string; email: string; minutos: number };
+
+export type DatosPersonales = { nombre: string; apellido: string; telefono: string };
 
 const post = (body: unknown): RequestInit => ({
   method: "POST",
@@ -233,22 +228,42 @@ export async function login(
   return api<UsuarioApi>(`/users/${r.user.id_user}`);
 }
 
-// Paso 1 del registro: el API manda un código de 6 dígitos al correo
-export function registrar(datos: DatosRegistro) {
-  return api<RespuestaCodigo>("/auth/register", post(datos));
+// ---- Entrar con el correo (sin contraseña) ----
+
+// Paso 1: el API manda un código de 6 dígitos al correo
+export function pedirCodigo(email: string) {
+  return api<RespuestaCodigo>("/auth/codigo", post({ email }));
 }
 
-// Paso 2: con el código correcto se crea la cuenta y queda la sesión iniciada
-export async function verificarCorreo(email: string, codigo: string) {
-  const r = await api<{ user: UsuarioApi }>(
-    "/auth/verificar",
+// Paso 2: con el código correcto se entra. Si el correo es nuevo, falta
+// el paso 3 (sus datos) antes de tener sesión.
+export function entrarConCodigo(email: string, codigo: string) {
+  return api<{ nuevo: true; email: string } | { nuevo: false; user: UsuarioApi }>(
+    "/auth/entrar",
     post({ email, codigo }),
   );
-  return r.user;
 }
 
-export function reenviarCodigo(email: string) {
-  return api<RespuestaCodigo>("/auth/reenviar-codigo", post({ email }));
+// Paso 3 (correo nuevo): nombre, apellido y teléfono; crea la cuenta
+export async function completarDatos(datos: DatosPersonales) {
+  return (await api<{ user: UsuarioApi }>("/auth/completar", post(datos))).user;
+}
+
+// Datos del perfil, con con_password
+export function getUsuario(id: string) {
+  return api<UsuarioApi>(`/users/${id}`);
+}
+
+// Cambia nombre/apellido/teléfono, o crea/cambia la contraseña
+// (password_actual solo hace falta si ya tenía una)
+export function actualizarMisDatos(
+  id: string,
+  cambios: Partial<DatosPersonales> & { password?: string; password_actual?: string },
+) {
+  return api<UsuarioApi>(`/users/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(cambios),
+  });
 }
 
 export function logout() {
@@ -276,7 +291,11 @@ type TicketApi = {
 export async function getMisTickets(): Promise<TicketResumen[]> {
   // Solo los de la cuenta con sesión (también si es admin)
   const tickets = await api<TicketApi[]>("/tickets/mios");
-  return tickets.map((t) => ({
+  return tickets.map(aResumen);
+}
+
+function aResumen(t: TicketApi): TicketResumen {
+  return {
     id: t.id_ticket,
     codigoAcceso: t.codigo_acceso,
     servicio: t.horario.evento.nombre,
@@ -290,8 +309,9 @@ export async function getMisTickets(): Promise<TicketResumen[]> {
       cantidad: i.cantidad,
       precioUnitario: Number(i.precio_unitario),
     })),
-  }));
+  };
 }
+
 export async function verificarSesion(): Promise<boolean> {
   try {
     await api("/auth/profile");
@@ -313,9 +333,6 @@ export type CrearTicketPayload = {
   id_horario: string;
   items: { id_producto: string; cantidad: number }[];
   notas?: string;
-  // Sin sesión (invitado), el API pide sus datos de contacto (ver CreateTicketDto).
-  // Con sesión se ignoran: el pedido queda a nombre de la cuenta.
-  invitado?: { nombre: string; apellido: string; email: string; telefono: string };
 };
 
 // Lo que devuelve POST /tickets (ticket + items)

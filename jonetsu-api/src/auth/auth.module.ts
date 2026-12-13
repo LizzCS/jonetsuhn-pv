@@ -9,7 +9,6 @@ import { JwtStrategy } from './strategies/jwt.strategy.js';
 import { AccesoService } from './acceso.service.js';
 import { VerificacionService } from './verificacion.service.js';
 import { AccesoGuard } from './guards/acceso.guard.js';
-import { UserModule } from '../user/user.module.js';
 
 // Global: tickets y pagos usan AccesoGuard (necesita JwtService)
 @Global()
@@ -17,7 +16,6 @@ import { UserModule } from '../user/user.module.js';
   imports: [
     ConfigModule,
     PassportModule,
-    UserModule,
 
     // Loads the JWT secret from the .env file.
     JwtModule.registerAsync({

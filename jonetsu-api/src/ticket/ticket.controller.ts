@@ -8,17 +8,16 @@ import {
   Body,
   Param,
   Query,
-  Res,
 } from '@nestjs/common';
-import type { Response } from 'express';
 import { idValido } from '../common/id-valido.pipe.js';
+import { LimitePorMinuto } from '../common/limite.decorator.js';
+import { LIMITE_POR_MINUTO } from '../common/reglas-negocio.js';
 
 import { SoloAdmin } from '../auth/decorators/solo-admin.decorator.js';
 import { Usuario } from '../auth/decorators/usuario.decorator.js';
 import { ConAcceso } from '../auth/decorators/con-acceso.decorator.js';
 import { AccesoActual } from '../auth/acceso.js';
 import type { Acceso } from '../auth/acceso.js';
-import { AccesoService } from '../auth/acceso.service.js';
 import { TicketService } from './ticket.service.js';
 import { CreateTicketDto } from './dto/create-ticket.dto.js';
 import { EntregarTicketDto } from './dto/entregar-ticket.dto.js';
@@ -29,27 +28,14 @@ import { UpdateTicketDto } from './dto/update-ticket.dto.js';
 @ApiTags('tickets')
 @Controller('tickets')
 export class TicketController {
-  constructor(
-    private readonly ticketService: TicketService,
-    private readonly accesoService: AccesoService,
-  ) {}
+  constructor(private readonly ticketService: TicketService) {}
 
-  // POST /tickets  (con sesión, o sin sesión enviando "invitado")
-  // Al invitado se le entrega la cookie ticket_token para este pedido
+  // POST /tickets  (con sesión: se entra con el correo y un código)
   @Post()
   @ConAcceso()
-  async create(
-    @Body() dto: CreateTicketDto,
-    @AccesoActual() acceso: Acceso,
-    @Res({ passthrough: true }) res: Response,
-  ) {
-    const ticket = await this.ticketService.create(dto, acceso);
-
-    if (!acceso.usuario) {
-      await this.accesoService.darAccesoInvitado(res, acceso, ticket.id_ticket);
-    }
-
-    return ticket;
+  @LimitePorMinuto(LIMITE_POR_MINUTO.pedidos)
+  create(@Body() dto: CreateTicketDto, @AccesoActual() acceso: Acceso) {
+    return this.ticketService.create(dto, acceso);
   }
 
   // GET /tickets?id_user=&estado=

@@ -26,7 +26,6 @@ import {
 import { formatFecha, partesFecha } from "@/lib/data";
 import { optimizarImagen } from "@/lib/imagen";
 import { olvidarPendiente } from "@/lib/pedidoGuardado";
-import { useSesion } from "@/lib/session";
 import { useSondeo } from "@/lib/useSondeo";
 
 // app/confirmacion-pedido/[id]/page.tsx  (id = id_ticket)
@@ -53,7 +52,7 @@ function mensajeCarga(e: unknown) {
   if (e instanceof ApiError && (e.status === 404 || e.status === 403))
     return "No encontramos este pedido.";
   if (e instanceof ApiError && e.status === 401)
-    return "Inicia sesión para ver este pedido.";
+    return "Entra con tu correo para ver este pedido.";
   return e instanceof Error ? e.message : "No se pudo cargar el pedido.";
 }
 
@@ -66,7 +65,6 @@ type Vista = "pendiente" | "revision" | "pagado" | "expirado";
 function Pago() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const sesion = useSesion();
 
   const [ticket, setTicket] = useState<TicketDetalleApi | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -495,6 +493,16 @@ function Pago() {
                     Volver y cambiar pedido
                   </button>
                 </p>
+                <p className="mt-4 text-center text-sm text-ink/55">
+                  ¿Tienes que salir? Vuelve a esta página desde{" "}
+                  <Link
+                    href="/perfil"
+                    className={`underline underline-offset-4 hover:text-ink ${focus}`}
+                  >
+                    Mi perfil
+                  </Link>{" "}
+                  mientras el reloj siga corriendo.
+                </p>
               </section>
             </>
           )}
@@ -516,13 +524,11 @@ function Pago() {
               <p className="mt-6 text-sm text-ink/55">
                 Puedes cerrar esta página: tu pedido queda guardado.
               </p>
-              {sesion?.tipo === "cliente" && (
-                <div className="mt-6">
-                  <BotonSecundario href={`/perfil/pedidos/${ticket.id_ticket}`}>
-                    Ver en Mi perfil
-                  </BotonSecundario>
-                </div>
-              )}
+              <div className="mt-6">
+                <BotonSecundario href={`/perfil/pedidos/${ticket.id_ticket}`}>
+                  Ver en Mi perfil
+                </BotonSecundario>
+              </div>
             </Estado>
           )}
 
@@ -543,13 +549,9 @@ function Pago() {
                 {ticket.codigo_acceso}
               </p>
               <div className="mt-8 flex flex-wrap justify-center gap-3">
-                {sesion?.tipo === "cliente" ? (
-                  <BotonPrimario href={`/perfil/pedidos/${ticket.id_ticket}`}>
-                    Ver en Mi perfil
-                  </BotonPrimario>
-                ) : (
-                  <BotonPrimario href="/">Volver al inicio</BotonPrimario>
-                )}
+                <BotonPrimario href={`/perfil/pedidos/${ticket.id_ticket}`}>
+                  Ver en Mi perfil
+                </BotonPrimario>
                 <BotonSecundario href="/servicios">
                   Ver otros servicios
                 </BotonSecundario>

@@ -28,7 +28,7 @@ export class AuthService {
       },
     });
 
-    // Invitados (sin contraseña) y cuentas desactivadas no inician sesión
+    // Sin contraseña (entran con código) y desactivados no entran por aquí
     if (!user || !user.activo || !user.password_hash) {
       throw new UnauthorizedException('Credenciales inválidas');
     }
@@ -56,7 +56,7 @@ export class AuthService {
   }
 
   // Token de sesión (cookie access_token) para un user ya validado:
-  // al iniciar sesión o justo después de verificar el correo
+  // al iniciar sesión o al entrar con el código del correo
   emitirToken(user: {
     id_user: string;
     email: string;

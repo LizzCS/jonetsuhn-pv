@@ -37,23 +37,10 @@ export class UserService {
     return bcrypt.hash(password, BCRYPT_RONDAS);
   }
 
-  // 409 si el correo ya es de una cuenta activa con contraseña
-  async exigirCorreoSinCuenta(email: string) {
-    const existente = await this.prisma.user.findUnique({
-      where: { email },
-      select: { password_hash: true, activo: true },
-    });
-
-    if (existente?.activo && existente.password_hash !== null) {
-      throw new ConflictException(
-        'Ya existe una cuenta con ese correo. Inicia sesión',
-      );
-    }
-  }
-
-  // CREATE - Invitado (sin password) o cuenta creada por un admin.
-  // El registro público pasa por AuthService/VerificacionService, que
-  // confirma el correo con un código antes de llamar a guardar().
+  // CREATE - Usuario creado por un admin (con o sin contraseña). Si el
+  // correo ya existía sin contraseña o desactivado, se actualiza y se
+  // reactiva: es la forma de que el admin vuelva a dar acceso.
+  // La gente entra sola con el correo y un código (VerificacionService).
   async create(dto: CreateUserDto) {
     const password_hash =
       dto.password !== undefined
@@ -134,20 +121,23 @@ export class UserService {
   }
 
   // READ - Obtener un user por ID
+  // con_password: si ya creó una contraseña (si no, entra solo con código).
+  // Nunca se devuelve el hash.
   async findOne(id: string) {
     const user = await this.prisma.user.findFirst({
       where: {
         id_user: id,
         activo: true,
       },
-      select: camposPublicos,
+      select: { ...camposPublicos, password_hash: true },
     });
 
     if (!user) {
       throw new NotFoundException('El usuario no existe');
     }
 
-    return user;
+    const { password_hash, ...datos } = user;
+    return { ...datos, con_password: password_hash !== null };
   }
 
   // UPDATE - Actualizar datos (nunca el rol).
@@ -169,7 +159,12 @@ export class UserService {
     const cambiaAcceso =
       cambios.password !== undefined || cambios.email !== undefined;
 
-    if (cambiaAcceso && !opciones.sinPasswordActual) {
+    // Quien entró con código y aún no tiene contraseña puede crear una
+    // sin "contraseña actual" (no existe); cambiar el correo sí la exige
+    const primeraPassword =
+      cambios.email === undefined && !(await this.tienePassword(id));
+
+    if (cambiaAcceso && !opciones.sinPasswordActual && !primeraPassword) {
       await this.exigirPasswordActual(id, password_actual);
     }
 
@@ -204,6 +199,14 @@ export class UserService {
     }
   }
 
+  private async tienePassword(id: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id_user: id },
+      select: { password_hash: true },
+    });
+    return user?.password_hash != null;
+  }
+
   private async exigirPasswordActual(id: string, password?: string) {
     if (!password) {
       throw new BadRequestException(
@@ -227,7 +230,7 @@ export class UserService {
   }
 
   // DELETE - Desactivar la cuenta (se conserva su historial de pedidos).
-  // Si vuelve a registrarse con el mismo correo, se reactiva.
+  // Ya no puede entrar con código ni contraseña; solo un admin la reactiva.
   async remove(id: string) {
     await this.findOne(id);
 

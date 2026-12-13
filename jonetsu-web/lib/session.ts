@@ -5,8 +5,8 @@ import { useSyncExternalStore } from "react";
 // que pone el API; aquí solo guardamos los datos para mostrar en la UI.
 
 export type Sesion = {
-  tipo: "cliente" | "invitado"; // invitado = user sin password_hash
-  id?: string; // id_user (solo clientes con cuenta)
+  tipo: "cliente"; // (antes existía "invitado"; ya no: todos entran con su correo)
+  id: string; // id_user
   rol?: "cliente" | "admin";
   nombre: string;
   apellido: string;
@@ -25,7 +25,9 @@ function leer(): Sesion | null {
   try {
     const raw = window.sessionStorage.getItem(KEY);
     if (raw !== cache.raw) {
-      cache = { raw, valor: raw ? (JSON.parse(raw) as Sesion) : null };
+      const valor = raw ? (JSON.parse(raw) as { tipo?: string } & Sesion) : null;
+      // Una sesión de "invitado" guardada antes del cambio ya no sirve
+      cache = { raw, valor: valor?.tipo === "cliente" ? valor : null };
     }
   } catch {
     cache = { raw: null, valor: null };
@@ -83,8 +85,7 @@ export function guardarSesion(
     // sin almacenamiento disponible: la sesión no persiste
   }
   avisar();
-  // Solo una cuenta cambia la cookie; un invitado no afecta a otras pestañas
-  if (avisarOtras && s.tipo === "cliente") avisarOtrasPestanas();
+  if (avisarOtras) avisarOtrasPestanas();
 }
 
 export function cerrarSesion({ avisarOtras = true }: Opciones = {}) {

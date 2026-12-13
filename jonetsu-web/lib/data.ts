@@ -63,5 +63,8 @@ export function partesFecha(iso: string) {
 }
 
 // Pocos platos: 3 o menos, o menos del 20% del total
+// Igual que en el API (MAX_PRODUCTOS_POR_PEDIDO): el admin no tiene tope
+export const MAX_PRODUCTOS_POR_PEDIDO = 10;
+
 export const quedanPocos = (disponibles: number, total: number) =>
   disponibles <= Math.max(3, total * 0.2);

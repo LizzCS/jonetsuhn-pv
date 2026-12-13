@@ -17,7 +17,7 @@ import {
   type EventoApi,
   type HorarioApi,
 } from "@/lib/api";
-import { formatFecha, partesFecha, type Plato } from "@/lib/data";
+import { formatFecha, MAX_PRODUCTOS_POR_PEDIDO, partesFecha, type Plato } from "@/lib/data";
 import { conSiguiente } from "@/lib/formularios";
 import {
   ajustarACupos,
@@ -200,12 +200,19 @@ function Pedidos() {
   );
   const total = lineas.reduce((acc, l) => acc + l.subtotal, 0);
   const unidades = lineas.reduce((acc, l) => acc + l.cant, 0);
+  // Tope por pedido (el API lo vuelve a revisar)
+  const tope = sesion?.rol === "admin" ? Infinity : MAX_PRODUCTOS_POR_PEDIDO;
+  const lleno = unidades >= tope;
 
   const cambiar = (p: Producto, delta: number) =>
-    setCantidades((prev) => ({
-      ...prev,
-      [p.id_producto]: Math.min(p.disponibles, Math.max(0, (prev[p.id_producto] ?? 0) + delta)),
-    }));
+    setCantidades((prev) => {
+      const llevaba = Object.values(prev).reduce((a, n) => a + n, 0);
+      if (delta > 0 && llevaba >= tope) return prev;
+      return {
+        ...prev,
+        [p.id_producto]: Math.min(p.disponibles, Math.max(0, (prev[p.id_producto] ?? 0) + delta)),
+      };
+    });
 
   // Antes de ir a /login se guarda la selección (vuelve aquí al terminar)
   const pedirAcceso = (vencida: boolean) => {
@@ -227,15 +234,6 @@ function Pedidos() {
         id_horario: horario.id_horario,
         items: lineas.map((l) => ({ id_producto: l.id, cantidad: l.cant })),
         ...(notas.trim() && { notas: notas.trim() }),
-        // Invitado: el API crea el pedido con sus datos y le da acceso por cookie
-        ...(sesion.tipo === "invitado" && {
-          invitado: {
-            nombre: sesion.nombre,
-            apellido: sesion.apellido,
-            email: sesion.email,
-            telefono: sesion.telefono,
-          },
-        }),
       });
       // Si regresa con "atrás", esta reserva se libera al volver a cargar
       guardarPendiente(horario.id_horario, {
@@ -246,9 +244,14 @@ function Pedidos() {
       router.push(`/confirmacion-pedido/${ticket.id_ticket}`);
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
-        // La sesión de la cuenta venció: se olvida y se pide entrar de nuevo
-        if (sesion.tipo === "cliente") cerrarSesion();
+        // La sesión venció: se olvida y se pide entrar de nuevo
+        cerrarSesion();
         pedirAcceso(true);
+      } else if (e instanceof ApiError && e.status === 409 && e.message.includes("sin pagar")) {
+        // Ya tiene otra reserva sin pagar (una a la vez)
+        setErrorEnvio(
+          `${e.message}. La encuentras en Mi perfil.`,
+        );
       } else if (e instanceof ApiError && e.status === 409) {
         // Otra persona reservó primero: se traen los cupos y se ajusta
         setErrorEnvio("Mientras elegías, cambiaron los cupos. Revisa tu pedido y confirma de nuevo.");
@@ -313,6 +316,11 @@ function Pedidos() {
             </li>
           ))}
         </ul>
+      )}
+      {lleno && (
+        <p className="mt-3 text-sm text-sun">
+          Llegaste al máximo de {MAX_PRODUCTOS_POR_PEDIDO} productos por pedido.
+        </p>
       )}
       <p className="mt-5 flex items-baseline justify-between border-t border-ink/10 pt-4">
         <span className="text-base text-ink/60">Total</span>
@@ -385,6 +393,7 @@ function Pedidos() {
                       producto={p}
                       cant={cantidades[p.id_producto] ?? 0}
                       onCambiar={(d) => cambiar(p, d)}
+                      lleno={lleno}
                       imagen={info?.imagenUrl ?? null}
                       grande
                     >
@@ -431,6 +440,7 @@ function Pedidos() {
                     producto={b}
                     cant={cantidades[b.id_producto] ?? 0}
                     onCambiar={(d) => cambiar(b, d)}
+                    lleno={lleno}
                     imagen={catalogo.get(b.id_producto)?.imagenUrl ?? null}
                   />
                 ))}
@@ -475,6 +485,7 @@ function Pedidos() {
             <p className="shrink-0 leading-tight">
               <span className="block text-xs text-ink/60">
                 {unidades} {unidades === 1 ? "producto" : "productos"}
+                {lleno && " (máximo)"}
               </span>
               <span className="font-display text-xl">{dinero(total)}</span>
             </p>
@@ -489,7 +500,7 @@ function Pedidos() {
         </div>
       )}
 
-      {/* 6. Iniciar sesión o seguir como invitado, sin perder lo elegido */}
+      {/* 6. Entrar con el correo sin perder lo elegido */}
       <dialog
         ref={dialogo}
         aria-labelledby="acceso-titulo"
@@ -502,29 +513,15 @@ function Pedidos() {
             {sesionVencida ? "Tu sesión venció" : "Un paso más para confirmar"}
           </h2>
           <p className="mt-2 text-base leading-relaxed text-ink/70">
-            Guardamos lo que elegiste. Entra con tu cuenta o sigue como invitado y vuelves aquí
-            mismo.
+            Guardamos lo que elegiste. Entra con tu correo (te mandamos un código, sin
+            contraseñas) y vuelves aquí mismo.
           </p>
-          <div className="mt-6 grid gap-3">
-            <Link
-              href={`${conSiguiente("/login", aqui)}&modo=login`}
-              className={`grid h-12 place-items-center rounded-full bg-ink font-medium text-paper transition-colors hover:bg-sun ${focus}`}
-            >
-              Iniciar sesión
-            </Link>
-            <Link
-              href={conSiguiente("/login", aqui)}
-              className={`grid h-12 place-items-center rounded-full font-medium ring-1 ring-ink/30 transition-colors hover:bg-ink hover:text-paper ${focus}`}
-            >
-              Continuar como invitado
-            </Link>
-          </div>
-          <p className="mt-5 text-center text-sm text-ink/60">
-            ¿No tienes cuenta?{" "}
-            <Link href={conSiguiente("/registro", aqui)} className={`underline underline-offset-4 hover:text-sun ${focus}`}>
-              Crea una
-            </Link>
-          </p>
+          <Link
+            href={conSiguiente("/login", aqui)}
+            className={`mt-6 grid h-12 place-items-center rounded-full bg-ink font-medium text-paper transition-colors hover:bg-sun ${focus}`}
+          >
+            Entrar con mi correo
+          </Link>
           <form method="dialog" className="mt-4 text-center">
             <button className={`text-sm text-ink/50 hover:text-ink ${focus}`}>Seguir eligiendo</button>
           </form>
@@ -540,11 +537,13 @@ function Tarjeta({
   onCambiar,
   imagen,
   grande = false,
+  lleno = false,
   children,
 }: {
   producto: Producto;
   cant: number;
   onCambiar: (delta: number) => void;
+  lleno?: boolean;
   imagen: string | null;
   grande?: boolean;
   children?: React.ReactNode;
@@ -593,7 +592,7 @@ function Tarjeta({
               </span>
               <BotonCantidad
                 etiqueta={`Agregar ${p.nombre}`}
-                disabled={cant >= p.disponibles}
+                disabled={cant >= p.disponibles || lleno}
                 onClick={() => onCambiar(1)}
                 primario
               >

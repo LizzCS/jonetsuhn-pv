@@ -76,7 +76,7 @@ export type UsuarioAdmin = {
   telefono: string;
   rol: "cliente" | "admin";
   created_at: string;
-  // false = invitado (sin contraseña, no puede iniciar sesión)
+  // false = sin contraseña (entra con un código que le llega al correo)
   cuenta: boolean;
 };
 

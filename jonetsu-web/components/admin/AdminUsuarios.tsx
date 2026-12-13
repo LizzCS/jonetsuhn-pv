@@ -8,6 +8,7 @@ import {
 import { useSesion } from "@/lib/session";
 import { Aviso, boton, botonBorde, botonPeligro, Campo, campo, Encabezado, Insignia, mensajeError } from "./AdminUI";
 
+// "invitado" = sin contraseña (entra con un código al correo)
 type Tipo = "cuenta" | "invitado";
 type Form = { nombre: string; apellido: string; email: string; telefono: string; password: string };
 type Errores = Partial<Record<keyof Form, string>>;
@@ -173,8 +174,8 @@ export default function AdminUsuarios() {
 
   const filtros = [
     { id: "todos", nombre: "Todos" },
-    { id: "cuenta", nombre: "Clientes" },
-    { id: "invitado", nombre: "Invitados" },
+    { id: "cuenta", nombre: "Con contraseña" },
+    { id: "invitado", nombre: "Sin contraseña" },
     { id: "admin", nombre: "Administradores" },
   ] as const;
 
@@ -195,7 +196,7 @@ export default function AdminUsuarios() {
             {creado.password ? (
               <><dt className="text-ink/60">Contraseña</dt><dd className="font-mono">{creado.password}</dd></>
             ) : (
-              <><dt className="text-ink/60">Tipo</dt><dd>Invitado: puede hacer pedidos, pero no inicia sesión.</dd></>
+              <><dt className="text-ink/60">Tipo</dt><dd>Sin contraseña: entra con un código que le llega al correo.</dd></>
             )}
           </dl>
           <div className="flex flex-wrap gap-2">
@@ -218,8 +219,8 @@ export default function AdminUsuarios() {
               <legend className="mb-2 text-sm font-medium">¿Qué tipo de usuario es?</legend>
               <div className="grid gap-3 sm:grid-cols-2">
                 {([
-                  { id: "cuenta", titulo: "Cliente con cuenta", texto: "Puede iniciar sesión, ver sus pedidos y reservar." },
-                  { id: "invitado", titulo: "Invitado", texto: "Solo guarda sus datos de contacto para un pedido. No inicia sesión." },
+                  { id: "cuenta", titulo: "Con contraseña", texto: "Entra con su correo y la contraseña que le des (o con un código)." },
+                  { id: "invitado", titulo: "Sin contraseña", texto: "Entra con un código que le llega al correo. Puede crear una contraseña desde su perfil." },
                 ] as const).map((op) => (
                   <label key={op.id} className={`cursor-pointer rounded-xl border p-4 transition has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-sun ${tipo === op.id ? "border-ink bg-paper shadow-sm" : "border-ink/15 hover:border-ink/40"}`}>
                     <input type="radio" name="tipo" value={op.id} checked={tipo === op.id} onChange={() => { setTipo(op.id); setErrores((e) => ({ ...e, password: undefined })); }} className="sr-only" />
@@ -253,7 +254,7 @@ export default function AdminUsuarios() {
                 maxLength={128}
                 value={form.password}
                 error={errores.password}
-                ayuda={editando ? (editando.cuenta ? "Déjala vacía para no cambiarla." : "Escribe una para convertir al invitado en cliente con cuenta.") : "Mínimo 8 caracteres. Usa «Generar» para crear una segura."}
+                ayuda={editando ? (editando.cuenta ? "Déjala vacía para no cambiarla." : "Escribe una si también quiere entrar con contraseña.") : "Mínimo 8 caracteres. Usa «Generar» para crear una segura."}
                 onChange={(e) => cambiar("password", e.target.value)}
                 extra={
                   <>
@@ -301,7 +302,7 @@ export default function AdminUsuarios() {
                 <li key={u.id_user} className="grid gap-3 rounded-2xl border border-ink/15 p-4 text-sm">
                   <div className="flex items-start justify-between gap-3">
                     <p className="font-medium">{u.nombre} {u.apellido}{soyYo && <span className="ml-1 text-xs text-ink/50">(tú)</span>}</p>
-                    {u.rol === "admin" ? <Insignia tono="oscuro">Admin</Insignia> : u.cuenta ? <Insignia>Cliente</Insignia> : <Insignia tono="alerta">Invitado</Insignia>}
+                    {u.rol === "admin" ? <Insignia tono="oscuro">Admin</Insignia> : u.cuenta ? <Insignia>Cliente</Insignia> : <Insignia>Cliente · sin contraseña</Insignia>}
                   </div>
                   <div className="text-ink/70">
                     <a className="block break-all underline-offset-2 hover:underline" href={`mailto:${u.email}`}>{u.email}</a>
@@ -337,7 +338,7 @@ export default function AdminUsuarios() {
                       <td className="px-4 py-3 font-medium">{u.nombre} {u.apellido}{soyYo && <span className="ml-2 text-xs text-ink/50">(tú)</span>}</td>
                       <td className="px-4 py-3"><p>{u.email}</p><p className="text-ink/55">{u.telefono}</p></td>
                       <td className="px-4 py-3">
-                        {u.rol === "admin" ? <Insignia tono="oscuro">Admin</Insignia> : u.cuenta ? <Insignia>Cliente</Insignia> : <Insignia tono="alerta">Invitado</Insignia>}
+                        {u.rol === "admin" ? <Insignia tono="oscuro">Admin</Insignia> : u.cuenta ? <Insignia>Cliente</Insignia> : <Insignia>Cliente · sin contraseña</Insignia>}
                       </td>
                       <td className="px-4 py-3 text-ink/60">{fecha(u.created_at)}</td>
                       <td className="px-4 py-3">

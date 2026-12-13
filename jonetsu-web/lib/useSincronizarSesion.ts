@@ -35,23 +35,13 @@ export function useSincronizarSesion() {
         try {
           perfil = await api<Perfil>("/auth/profile");
         } catch (e) {
-          // Ya no hay cuenta en la cookie: se quita la de esta pestaña.
-          // Un invitado no depende de la cookie, se queda como está.
-          if (
-            activo &&
-            e instanceof ApiError &&
-            e.status === 401 &&
-            actual?.tipo === "cliente"
-          ) {
+          // Ya no hay cuenta en la cookie: se quita la de esta pestaña
+          if (activo && e instanceof ApiError && e.status === 401 && actual) {
             cerrarSesion({ avisarOtras: false });
           }
           return;
         }
-        if (
-          actual?.tipo === "cliente" &&
-          actual.id === perfil.sub &&
-          actual.rol === perfil.role
-        ) {
+        if (actual && actual.id === perfil.sub && actual.rol === perfil.role) {
           return; // coincide
         }
         const usuario = await api<UsuarioApi>(`/users/${perfil.sub}`);

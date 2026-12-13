@@ -63,7 +63,7 @@ export type ticket_item = Prisma.ticket_itemModel
  */
 export type pago = Prisma.pagoModel
 /**
- * Model verificacion_correo
+ * Model codigo_entrada
  * 
  */
-export type verificacion_correo = Prisma.verificacion_correoModel
+export type codigo_entrada = Prisma.codigo_entradaModel

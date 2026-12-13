@@ -1,13 +1,7 @@
-import { Suspense } from "react";
-import RegistroForm from "@/components/RegistroForm";
+import { redirect } from "next/navigation";
 
-export const metadata = { title: "Crear cuenta - Jonetsu" };
-
+// Crear cuenta = entrar con un correo nuevo (te llega un código y luego
+// escribes tus datos). Se conserva la ruta por enlaces viejos.
 export default function RegistroPage() {
-  // Suspense: RegistroForm lee ?siguiente= de la URL (useSearchParams)
-  return (
-    <Suspense fallback={null}>
-      <RegistroForm />
-    </Suspense>
-  );
+  redirect("/login");
 }

@@ -65,7 +65,7 @@ export default function AppBar() {
           <div className="flex items-center gap-2">
             <Link
               href={sesion ? "/perfil" : "/login"}
-              aria-label={sesion ? "Mi perfil" : "Iniciar sesión"}
+              aria-label={sesion ? "Mi perfil" : "Entrar"}
               className={`grid size-10 place-items-center rounded-full border border-ink transition-colors ${focus} ${
                 sesion
                   ? "bg-ink text-paper hover:bg-ink/85"

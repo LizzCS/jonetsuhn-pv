@@ -406,7 +406,7 @@ export const ModelName = {
   ticket: 'ticket',
   ticket_item: 'ticket_item',
   pago: 'pago',
-  verificacion_correo: 'verificacion_correo'
+  codigo_entrada: 'codigo_entrada'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -422,7 +422,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "user" | "categoria" | "producto" | "evento" | "horario" | "horario_producto" | "ticket" | "ticket_item" | "pago" | "verificacion_correo"
+    modelProps: "user" | "categoria" | "producto" | "evento" | "horario" | "horario_producto" | "ticket" | "ticket_item" | "pago" | "codigo_entrada"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -1092,77 +1092,77 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
-    verificacion_correo: {
-      payload: Prisma.$verificacion_correoPayload<ExtArgs>
-      fields: Prisma.verificacion_correoFieldRefs
+    codigo_entrada: {
+      payload: Prisma.$codigo_entradaPayload<ExtArgs>
+      fields: Prisma.codigo_entradaFieldRefs
       operations: {
         findUnique: {
-          args: Prisma.verificacion_correoFindUniqueArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$verificacion_correoPayload> | null
+          args: Prisma.codigo_entradaFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$codigo_entradaPayload> | null
         }
         findUniqueOrThrow: {
-          args: Prisma.verificacion_correoFindUniqueOrThrowArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$verificacion_correoPayload>
+          args: Prisma.codigo_entradaFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$codigo_entradaPayload>
         }
         findFirst: {
-          args: Prisma.verificacion_correoFindFirstArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$verificacion_correoPayload> | null
+          args: Prisma.codigo_entradaFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$codigo_entradaPayload> | null
         }
         findFirstOrThrow: {
-          args: Prisma.verificacion_correoFindFirstOrThrowArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$verificacion_correoPayload>
+          args: Prisma.codigo_entradaFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$codigo_entradaPayload>
         }
         findMany: {
-          args: Prisma.verificacion_correoFindManyArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$verificacion_correoPayload>[]
+          args: Prisma.codigo_entradaFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$codigo_entradaPayload>[]
         }
         create: {
-          args: Prisma.verificacion_correoCreateArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$verificacion_correoPayload>
+          args: Prisma.codigo_entradaCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$codigo_entradaPayload>
         }
         createMany: {
-          args: Prisma.verificacion_correoCreateManyArgs<ExtArgs>
+          args: Prisma.codigo_entradaCreateManyArgs<ExtArgs>
           result: BatchPayload
         }
         createManyAndReturn: {
-          args: Prisma.verificacion_correoCreateManyAndReturnArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$verificacion_correoPayload>[]
+          args: Prisma.codigo_entradaCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$codigo_entradaPayload>[]
         }
         delete: {
-          args: Prisma.verificacion_correoDeleteArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$verificacion_correoPayload>
+          args: Prisma.codigo_entradaDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$codigo_entradaPayload>
         }
         update: {
-          args: Prisma.verificacion_correoUpdateArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$verificacion_correoPayload>
+          args: Prisma.codigo_entradaUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$codigo_entradaPayload>
         }
         deleteMany: {
-          args: Prisma.verificacion_correoDeleteManyArgs<ExtArgs>
+          args: Prisma.codigo_entradaDeleteManyArgs<ExtArgs>
           result: BatchPayload
         }
         updateMany: {
-          args: Prisma.verificacion_correoUpdateManyArgs<ExtArgs>
+          args: Prisma.codigo_entradaUpdateManyArgs<ExtArgs>
           result: BatchPayload
         }
         updateManyAndReturn: {
-          args: Prisma.verificacion_correoUpdateManyAndReturnArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$verificacion_correoPayload>[]
+          args: Prisma.codigo_entradaUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$codigo_entradaPayload>[]
         }
         upsert: {
-          args: Prisma.verificacion_correoUpsertArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$verificacion_correoPayload>
+          args: Prisma.codigo_entradaUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$codigo_entradaPayload>
         }
         aggregate: {
-          args: Prisma.Verificacion_correoAggregateArgs<ExtArgs>
-          result: runtime.Types.Utils.Optional<Prisma.AggregateVerificacion_correo>
+          args: Prisma.Codigo_entradaAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateCodigo_entrada>
         }
         groupBy: {
-          args: Prisma.verificacion_correoGroupByArgs<ExtArgs>
-          result: runtime.Types.Utils.Optional<Prisma.Verificacion_correoGroupByOutputType>[]
+          args: Prisma.codigo_entradaGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.Codigo_entradaGroupByOutputType>[]
         }
         count: {
-          args: Prisma.verificacion_correoCountArgs<ExtArgs>
-          result: runtime.Types.Utils.Optional<Prisma.Verificacion_correoCountAggregateOutputType> | number
+          args: Prisma.codigo_entradaCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.Codigo_entradaCountAggregateOutputType> | number
         }
       }
     }
@@ -1321,19 +1321,15 @@ export const PagoScalarFieldEnum = {
 export type PagoScalarFieldEnum = (typeof PagoScalarFieldEnum)[keyof typeof PagoScalarFieldEnum]
 
 
-export const Verificacion_correoScalarFieldEnum = {
+export const Codigo_entradaScalarFieldEnum = {
   email: 'email',
   codigo_hash: 'codigo_hash',
-  nombre: 'nombre',
-  apellido: 'apellido',
-  telefono: 'telefono',
-  password_hash: 'password_hash',
   intentos: 'intentos',
   expira_en: 'expira_en',
   enviado_en: 'enviado_en'
 } as const
 
-export type Verificacion_correoScalarFieldEnum = (typeof Verificacion_correoScalarFieldEnum)[keyof typeof Verificacion_correoScalarFieldEnum]
+export type Codigo_entradaScalarFieldEnum = (typeof Codigo_entradaScalarFieldEnum)[keyof typeof Codigo_entradaScalarFieldEnum]
 
 
 export const SortOrder = {
@@ -1658,7 +1654,7 @@ export type GlobalOmitConfig = {
   ticket?: Prisma.ticketOmit
   ticket_item?: Prisma.ticket_itemOmit
   pago?: Prisma.pagoOmit
-  verificacion_correo?: Prisma.verificacion_correoOmit
+  codigo_entrada?: Prisma.codigo_entradaOmit
 }
 
 /* Types for Logging */

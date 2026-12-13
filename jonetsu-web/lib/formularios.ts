@@ -1,4 +1,4 @@
-// Ayudas compartidas por los formularios de acceso (login, invitado, registro)
+// Ayudas compartidas por los formularios de acceso y de datos personales
 
 // El API pide el teléfono como "+" y de 8 a 15 dígitos (ej. +50494680759).
 // La gente lo escribe como "9468-0759" o "+504 9468 0759": se normaliza aquí.
@@ -23,7 +23,7 @@ export function destinoSeguro(valor: string | null | undefined): string | null {
   return valor;
 }
 
-// Enlace a /login (o /registro) que regresa a "destino" al terminar
-export function conSiguiente(ruta: "/login" | "/registro", destino: string | null) {
+// Enlace a /login que regresa a "destino" al terminar
+export function conSiguiente(ruta: "/login", destino: string | null) {
   return destino ? `${ruta}?siguiente=${encodeURIComponent(destino)}` : ruta;
 }

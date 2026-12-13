@@ -38,7 +38,6 @@ enum rol_user {
   admin
 }
 
-
 model user {
   id_user    String     @id @default(uuid()) @db.Uuid
   nombre        String
@@ -49,7 +48,6 @@ model user {
   rol           rol_user @default(cliente)
   created_at    DateTime   @default(now())
     activo       Boolean @default(true)
-
 
   tickets       ticket[]
   pagos_verificados pago[] @relation("PagoVerificadoPor")
@@ -95,7 +93,6 @@ model horario {
   abierto    Boolean  @default(true)
     activo       Boolean @default(true)
 
-
   evento     evento @relation(fields: [id_evento], references: [id_evento])
   productos  horario_producto[]
   tickets    ticket[]
@@ -108,7 +105,6 @@ model horario_producto {
   id_producto String @db.Uuid
   cupo_total  Int
     activo       Boolean @default(true)
-
 
   horario  horario  @relation(fields: [id_horario], references: [id_horario])
   producto producto @relation(fields: [id_producto], references: [id_producto])
@@ -129,7 +125,6 @@ model ticket {
   created_at    DateTime      @default(now())
     activo       Boolean @default(true)
 
-
   user       user       @relation(fields: [id_user], references: [id_user])
   horario       horario       @relation(fields: [id_horario], references: [id_horario])
   items         ticket_item[]
@@ -146,7 +141,6 @@ model ticket_item {
   cantidad        Int     @default(1)
   precio_unitario Decimal
   activo       Boolean @default(true)
-
 
   ticket   ticket   @relation(fields: [id_ticket], references: [id_ticket], onDelete: Cascade)
   producto producto @relation(fields: [id_producto], references: [id_producto])
@@ -172,15 +166,11 @@ model pago {
   verificador     user? @relation("PagoVerificadoPor", fields: [verificado_por], references: [id_user])
 }
 
-// Registro pendiente de verificar: la cuenta se crea (o el invitado se
-// convierte en cuenta) solo cuando el dueño del correo escribe el código
-model verificacion_correo {
+// Código de 6 dígitos para entrar con el correo (sin contraseña). Si el
+// correo es nuevo, después de escribirlo se crea la cuenta con sus datos.
+model codigo_entrada {
   email       String   @id
   codigo_hash String
-  nombre      String
-  apellido    String
-  telefono    String
-  password_hash String
   intentos    Int      @default(0)
   expira_en   DateTime
   enviado_en  DateTime @default(now())

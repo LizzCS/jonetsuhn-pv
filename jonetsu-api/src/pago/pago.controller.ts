@@ -28,12 +28,14 @@ import type { Acceso } from '../auth/acceso.js';
 import { ApiArchivo } from '../common/archivos/api-archivo.decorator.js';
 import {
   COMPROBANTE_CAMPO,
+  LIMITE_POR_MINUTO,
   METODOS_PAGO_HABILITADOS,
 } from '../common/reglas-negocio.js';
 import { PagoService } from './pago.service.js';
 import { CreatePagoDto } from './dto/create-pago.dto.js';
 import { FiltroPagosDto } from './dto/filtro-pagos.dto.js';
 import { VerificarPagoDto } from './dto/verificar-pago.dto.js';
+import { LimitePorMinuto } from '../common/limite.decorator.js';
 
 const comprobantePipe = crearPipeImagen(COMPROBANTE_CAMPO, 'El comprobante');
 
@@ -44,6 +46,7 @@ export class PagoController {
 
   // POST /pagos  (multipart/form-data: id_ticket, metodo?, comprobante)
   @Post()
+  @LimitePorMinuto(LIMITE_POR_MINUTO.pedidos)
   @ApiArchivo(
     COMPROBANTE_CAMPO,
     {

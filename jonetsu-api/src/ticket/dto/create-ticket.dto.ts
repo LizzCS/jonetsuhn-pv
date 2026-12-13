@@ -6,14 +6,14 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Max,
   MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { OmitType } from '@nestjs/swagger';
 
-import { CreateUserDto } from '../../user/dto/create-user.dto.js';
+import { MAX_PRODUCTOS_POR_PEDIDO } from '../../common/reglas-negocio.js';
 
 export class CreateTicketItemDto {
   @IsUUID('all', { message: 'id_producto debe ser un UUID válido' })
@@ -21,22 +21,14 @@ export class CreateTicketItemDto {
 
   @IsInt({ message: 'cantidad debe ser un número entero' })
   @Min(1, { message: 'cantidad debe ser al menos 1' })
+  // El total del pedido también tiene tope (ver TicketService.create)
+  @Max(MAX_PRODUCTOS_POR_PEDIDO, {
+    message: `cantidad admite máximo ${MAX_PRODUCTOS_POR_PEDIDO}`,
+  })
   cantidad!: number;
 }
 
-// Datos de contacto de quien compra sin cuenta
-export class DatosInvitadoDto extends OmitType(CreateUserDto, [
-  'password',
-] as const) {}
-
 export class CreateTicketDto {
-  // Con sesión, el pedido es del usuario del token y esto se ignora.
-  // Sin sesión es obligatorio: se crea (o reutiliza) el invitado por correo.
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => DatosInvitadoDto)
-  invitado?: DatosInvitadoDto;
-
   @IsUUID('all', { message: 'id_horario debe ser un UUID válido' })
   id_horario!: string;
 

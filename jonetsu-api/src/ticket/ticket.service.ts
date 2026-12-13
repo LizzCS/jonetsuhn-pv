@@ -24,13 +24,14 @@ import {
 import { conReintento } from '../common/prisma-utils.js';
 import {
   CODIGO_FORMATO,
+  MAX_PRODUCTOS_POR_PEDIDO,
+  MAX_RESERVAS_SIN_PAGAR,
   MINUTOS_REINTENTO_PAGO,
   MINUTOS_RESERVA,
   SEGUNDOS_REVISION_VENCIDOS,
 } from '../common/reglas-negocio.js';
 import { cancelarReservasVencidas } from '../common/vencimientos.js';
 import { CorreoService } from '../correo/correo.service.js';
-import { UserService } from '../user/user.service.js';
 import { esAdmin, exigirAccesoTicket } from '../auth/acceso.js';
 import type { Acceso } from '../auth/acceso.js';
 
@@ -68,7 +69,6 @@ export class TicketService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly prisma: PrismaService,
     private readonly correo: CorreoService,
-    private readonly users: UserService,
   ) {}
 
   // Revisión periódica de reservas vencidas (además de la que se hace
@@ -96,12 +96,20 @@ export class TicketService implements OnModuleInit, OnModuleDestroy {
     clearInterval(this.revisionVencidos);
   }
 
-  // CREATE - Reservar. El dueño es el usuario de la sesión; sin sesión,
-  // el invitado de dto.invitado (si el correo ya tiene cuenta, 409:
-  // debe iniciar sesión).
+  // CREATE - Reservar. El dueño es el usuario de la sesión.
   async create(dto: CreateTicketDto, acceso: Acceso) {
     const { id_horario, items, notas } = dto;
-    const id_user = await this.duenoDelPedido(dto, acceso);
+    // Topes para que nadie aparte todos los cupos (el admin no los tiene)
+    const conTopes = !esAdmin(acceso);
+
+    const unidades = items.reduce((n, item) => n + item.cantidad, 0);
+    if (conTopes && unidades > MAX_PRODUCTOS_POR_PEDIDO) {
+      throw new BadRequestException(
+        `Puedes pedir hasta ${MAX_PRODUCTOS_POR_PEDIDO} productos por pedido`,
+      );
+    }
+
+    const id_user = this.duenoDelPedido(acceso);
 
     // P2002 = código de acceso repetido (muy improbable): se reintenta
     return conReintento(
@@ -114,6 +122,27 @@ export class TicketService implements OnModuleInit, OnModuleDestroy {
 
           if (!user) {
             throw new NotFoundException('El usuario no existe');
+          }
+
+          // Una reserva sin pagar a la vez: para otra, primero paga esa o
+          // deja que venza. Dentro de la transacción para que dos pedidos
+          // al mismo tiempo no se salten la regla.
+          if (conTopes) {
+            const sinPagar = await tx.ticket.findMany({
+              where: {
+                id_user,
+                estado: estado_ticket.reservado,
+                expira_en: { gt: new Date() },
+              },
+              select: { codigo_acceso: true },
+              take: MAX_RESERVAS_SIN_PAGAR,
+            });
+
+            if (sinPagar.length >= MAX_RESERVAS_SIN_PAGAR) {
+              throw new ConflictException(
+                `Ya tienes un pedido sin pagar (código ${sinPagar[0].codigo_acceso}). Sube su comprobante o espera a que venza para hacer otro`,
+              );
+            }
           }
 
           await this.validarHorarioDisponible(tx, id_horario);
@@ -600,25 +629,15 @@ export class TicketService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
-  // Con sesión: el usuario del token. Sin sesión: el invitado del body
-  private async duenoDelPedido(
-    dto: CreateTicketDto,
-    acceso: Acceso,
-  ): Promise<string> {
-    if (acceso.usuario) {
-      return acceso.usuario.sub;
-    }
-
-    if (!dto.invitado) {
+  // El dueño es el usuario de la sesión (se entra con el correo y un código)
+  private duenoDelPedido(acceso: Acceso): string {
+    if (!acceso.usuario) {
       throw new UnauthorizedException(
-        'Inicia sesión o envía tus datos de invitado para hacer el pedido',
+        'Entra con tu correo para hacer el pedido',
       );
     }
 
-    // Misma regla que el registro: reutiliza al invitado con ese correo
-    // y rechaza (409) si el correo ya es de una cuenta con contraseña
-    const invitado = await this.users.create(dto.invitado);
-    return invitado.id_user;
+    return acceso.usuario.sub;
   }
 
   // Qué tickets puede listar quien hace la petición

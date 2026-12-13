@@ -60,7 +60,7 @@ export const ModelName = {
   ticket: 'ticket',
   ticket_item: 'ticket_item',
   pago: 'pago',
-  verificacion_correo: 'verificacion_correo'
+  codigo_entrada: 'codigo_entrada'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -195,19 +195,15 @@ export const PagoScalarFieldEnum = {
 export type PagoScalarFieldEnum = (typeof PagoScalarFieldEnum)[keyof typeof PagoScalarFieldEnum]
 
 
-export const Verificacion_correoScalarFieldEnum = {
+export const Codigo_entradaScalarFieldEnum = {
   email: 'email',
   codigo_hash: 'codigo_hash',
-  nombre: 'nombre',
-  apellido: 'apellido',
-  telefono: 'telefono',
-  password_hash: 'password_hash',
   intentos: 'intentos',
   expira_en: 'expira_en',
   enviado_en: 'enviado_en'
 } as const
 
-export type Verificacion_correoScalarFieldEnum = (typeof Verificacion_correoScalarFieldEnum)[keyof typeof Verificacion_correoScalarFieldEnum]
+export type Codigo_entradaScalarFieldEnum = (typeof Codigo_entradaScalarFieldEnum)[keyof typeof Codigo_entradaScalarFieldEnum]
 
 
 export const SortOrder = {

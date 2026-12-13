@@ -2,6 +2,7 @@ import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 
 import {
   BadRequestException,
+  ForbiddenException,
   HttpException,
   HttpStatus,
   Injectable,
@@ -11,94 +12,114 @@ import { ConfigService } from '@nestjs/config';
 
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CorreoService } from '../correo/correo.service.js';
-import { UserService } from '../user/user.service.js';
 import { minutosDesdeAhora } from '../common/fechas.js';
+import { esErrorPrisma } from '../common/prisma-utils.js';
 import {
   MAX_INTENTOS_CODIGO,
   MINUTOS_CODIGO_VERIFICACION,
   SEGUNDOS_ENTRE_CODIGOS,
 } from '../common/reglas-negocio.js';
-import { RegisterDto } from './dto/register-dto.js';
+import { CompletarDto } from './dto/verificar-dto.js';
 
-// Registro en dos pasos: primero se manda un código al correo y la
-// cuenta solo se crea cuando el dueño del correo lo escribe. Así nadie
-// puede registrarse con el correo de otro (ni quedarse con los pedidos
-// que esa persona hizo como invitado).
+const BLOQUEADO =
+  'Este correo no puede entrar ni hacer pedidos. Escríbenos si crees que es un error';
+
+function sinActivo<T extends { activo: boolean }>(u: T): Omit<T, 'activo'> {
+  const copia: Partial<T> = { ...u };
+  delete copia.activo;
+  return copia as Omit<T, 'activo'>;
+}
+
+// Lo que se devuelve del usuario al entrar
+const camposEntrada = {
+  id_user: true,
+  nombre: true,
+  apellido: true,
+  telefono: true,
+  email: true,
+  rol: true,
+} as const;
+
+// Entrar con el correo: se manda un código de 6 dígitos y quien lo escribe
+// demuestra que el correo es suyo. No hace falta contraseña (quien tiene
+// una puede seguir usando POST /auth/login). Si el correo es nuevo, la
+// cuenta se crea después, con sus datos (completarRegistro).
+//
+// Los usuarios que antes pedían como "invitado" son usuarios sin
+// contraseña con ese correo: al entrar con el código ven sus pedidos.
 @Injectable()
 export class VerificacionService {
   private readonly secreto: string;
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly users: UserService,
     private readonly correo: CorreoService,
     config: ConfigService,
   ) {
     this.secreto = config.getOrThrow<string>('JWT_SECRET');
   }
 
-  // PASO 1 - Guarda el registro pendiente y manda el código
-  async iniciarRegistro(dto: RegisterDto) {
-    await this.users.exigirCorreoSinCuenta(dto.email);
-    await this.exigirEspera(dto.email);
+  // PASO 1 - Manda el código (uno por minuto por correo)
+  async enviarCodigo(email: string) {
+    const anterior = await this.prisma.codigo_entrada.findUnique({
+      where: { email },
+      select: { enviado_en: true },
+    });
+    this.exigirEspera(anterior?.enviado_en);
 
-    const codigo = this.generarCodigo();
+    const codigo = randomInt(0, 1_000_000).toString().padStart(6, '0');
     const datos = {
-      nombre: dto.nombre,
-      apellido: dto.apellido,
-      telefono: dto.telefono,
-      password_hash: await this.users.generarHash(dto.password),
-      codigo_hash: this.hashCodigo(dto.email, codigo),
+      codigo_hash: this.hashCodigo(email, codigo),
       intentos: 0,
       expira_en: minutosDesdeAhora(MINUTOS_CODIGO_VERIFICACION),
       enviado_en: new Date(),
     };
 
-    await this.prisma.verificacion_correo.upsert({
-      where: { email: dto.email },
-      create: { email: dto.email, ...datos },
+    await this.prisma.codigo_entrada.upsert({
+      where: { email },
+      create: { email, ...datos },
       update: datos,
     });
 
-    await this.enviar(dto.email, dto.nombre, codigo);
-
-    return {
-      message: `Te enviamos un código a ${dto.email}. Escríbelo para terminar tu registro`,
-      email: dto.email,
-      minutos: MINUTOS_CODIGO_VERIFICACION,
-    };
-  }
-
-  // Manda un código nuevo para el registro pendiente (invalida el anterior)
-  async reenviar(email: string) {
-    const pendiente = await this.buscarPendiente(email);
-    await this.exigirEspera(email);
-
-    const codigo = this.generarCodigo();
-
-    await this.prisma.verificacion_correo.update({
+    const usuario = await this.prisma.user.findUnique({
       where: { email },
-      data: {
-        codigo_hash: this.hashCodigo(email, codigo),
-        intentos: 0,
-        expira_en: minutosDesdeAhora(MINUTOS_CODIGO_VERIFICACION),
-        enviado_en: new Date(),
-      },
+      select: { nombre: true },
     });
+    const enviado = await this.correo.enviarCodigoVerificacion(
+      email,
+      usuario?.nombre ?? null,
+      codigo,
+    );
 
-    await this.enviar(email, pendiente.nombre, codigo);
+    if (!enviado) {
+      // Sin correo no hay forma de entrar: se descarta para reintentar ya
+      await this.prisma.codigo_entrada.deleteMany({ where: { email } });
+
+      throw new ServiceUnavailableException(
+        'No pudimos enviar el código a tu correo. Intenta de nuevo en unos minutos',
+      );
+    }
 
     return {
-      message: `Te enviamos un código nuevo a ${email}`,
+      message: `Te enviamos un código a ${email}`,
       email,
       minutos: MINUTOS_CODIGO_VERIFICACION,
     };
   }
 
-  // PASO 2 - Si el código es correcto, crea la cuenta (o convierte al
-  // invitado con ese correo, que conserva sus pedidos) y devuelve el user
-  async verificar(email: string, codigo: string) {
-    const pendiente = await this.buscarPendiente(email);
+  // PASO 2 - Comprueba el código. Devuelve el usuario de ese correo, o
+  // null si es nuevo (falta completarRegistro). Un usuario desactivado
+  // por el admin no entra.
+  async verificarCodigo(email: string, codigo: string) {
+    const pendiente = await this.prisma.codigo_entrada.findUnique({
+      where: { email },
+    });
+
+    if (!pendiente) {
+      throw new BadRequestException(
+        'No hay un código pendiente para ese correo. Pide uno nuevo',
+      );
+    }
 
     if (pendiente.expira_en <= new Date()) {
       throw new BadRequestException('El código venció. Pide uno nuevo');
@@ -106,7 +127,7 @@ export class VerificacionService {
 
     // Se gasta el intento antes de comparar: así dos peticiones
     // simultáneas no pueden pasarse del máximo
-    const { count } = await this.prisma.verificacion_correo.updateMany({
+    const { count } = await this.prisma.codigo_entrada.updateMany({
       where: { email, intentos: { lt: MAX_INTENTOS_CODIGO } },
       data: { intentos: { increment: 1 } },
     });
@@ -127,48 +148,61 @@ export class VerificacionService {
       );
     }
 
-    // Vuelve a revisar el correo (409 si mientras tanto ya se creó la cuenta)
-    const user = await this.users.guardar(
-      {
-        email,
-        nombre: pendiente.nombre,
-        apellido: pendiente.apellido,
-        telefono: pendiente.telefono,
-      },
-      pendiente.password_hash,
-    );
+    await this.prisma.codigo_entrada.deleteMany({ where: { email } });
 
-    await this.prisma.verificacion_correo.deleteMany({ where: { email } });
-
-    return user;
-  }
-
-  private async buscarPendiente(email: string) {
-    const pendiente = await this.prisma.verificacion_correo.findUnique({
+    const usuario = await this.prisma.user.findUnique({
       where: { email },
+      select: { ...camposEntrada, activo: true },
     });
 
-    if (!pendiente) {
-      throw new BadRequestException(
-        'No hay un registro pendiente para ese correo. Regístrate de nuevo',
-      );
+    if (!usuario) return null;
+    if (!usuario.activo) throw new ForbiddenException(BLOQUEADO);
+
+    return sinActivo(usuario);
+  }
+
+  // PASO 3 (solo correos nuevos) - Crea la cuenta, sin contraseña.
+  // El correo ya se comprobó en el paso 2.
+  async completarRegistro(email: string, dto: CompletarDto) {
+    const existente = await this.prisma.user.findUnique({
+      where: { email },
+      select: { ...camposEntrada, activo: true },
+    });
+
+    // Se creó entre el paso 2 y este (p. ej. en otra pestaña): se usa esa
+    if (existente) {
+      if (!existente.activo) throw new ForbiddenException(BLOQUEADO);
+      return sinActivo(existente);
     }
 
-    return pendiente;
+    try {
+      return await this.prisma.user.create({
+        data: {
+          email,
+          nombre: dto.nombre,
+          apellido: dto.apellido,
+          telefono: dto.telefono,
+          rol: 'cliente',
+        },
+        select: camposEntrada,
+      });
+    } catch (error) {
+      // Dos pestañas completando a la vez: gana la primera
+      if (esErrorPrisma(error, 'P2002')) {
+        return this.prisma.user.findUniqueOrThrow({
+          where: { email },
+          select: camposEntrada,
+        });
+      }
+      throw error;
+    }
   }
 
-  // Un código por minuto por correo, para no llenarle la bandeja a nadie
-  private async exigirEspera(email: string) {
-    const pendiente = await this.prisma.verificacion_correo.findUnique({
-      where: { email },
-      select: { enviado_en: true },
-    });
-
-    if (!pendiente) return;
+  private exigirEspera(enviado_en: Date | undefined) {
+    if (!enviado_en) return;
 
     const segundos = Math.ceil(
-      SEGUNDOS_ENTRE_CODIGOS -
-        (Date.now() - pendiente.enviado_en.getTime()) / 1000,
+      SEGUNDOS_ENTRE_CODIGOS - (Date.now() - enviado_en.getTime()) / 1000,
     );
 
     if (segundos > 0) {
@@ -177,28 +211,6 @@ export class VerificacionService {
         HttpStatus.TOO_MANY_REQUESTS,
       );
     }
-  }
-
-  private async enviar(email: string, nombre: string, codigo: string) {
-    const enviado = await this.correo.enviarCodigoVerificacion(
-      email,
-      nombre,
-      codigo,
-    );
-
-    if (!enviado) {
-      // Sin correo no hay forma de verificar: se descarta el pendiente
-      // para que pueda intentarlo de nuevo sin esperar
-      await this.prisma.verificacion_correo.deleteMany({ where: { email } });
-
-      throw new ServiceUnavailableException(
-        'No pudimos enviar el código a tu correo. Intenta de nuevo en unos minutos',
-      );
-    }
-  }
-
-  private generarCodigo(): string {
-    return randomInt(0, 1_000_000).toString().padStart(6, '0');
   }
 
   // HMAC con el secreto del servidor: si alguien lee la tabla, no puede

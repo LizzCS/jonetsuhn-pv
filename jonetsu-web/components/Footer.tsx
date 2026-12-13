@@ -1,5 +1,5 @@
 const social = [
-  { label: "Instagram", href: "#" },
+  { label: "Instagram", href: "https://www.instagram.com/jonetsuhn/" },
   { label: "WhatsApp", href: "#" },
   { label: "Facebook", href: "#" },
 ];

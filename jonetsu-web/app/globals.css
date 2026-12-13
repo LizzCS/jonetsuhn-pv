@@ -38,7 +38,63 @@
   }
 }
 
-/* Único movimiento de la página: el sol del hero aparece al cargar. */
+/* Efectos de Inicio y Sobre nosotros. Todos se apagan con
+   "reducir movimiento" (prefers-reduced-motion). */
+
+/* Letras que suben desde una máscara (components/efectos/LetrasMascara) */
+.letra-mascara {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: bottom;
+  padding-bottom: 0.1em;
+}
+.letra {
+  display: inline-block;
+}
+@keyframes letra-sube {
+  from {
+    transform: translateY(110%);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes aparecer {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .letra {
+    animation: letra-sube 900ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+  .aparecer {
+    animation: aparecer 800ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+
+  /* Preguntas frecuentes: la respuesta se despliega suave (navegadores que
+     lo soportan; en los demás se abre al instante) */
+  .faq {
+    interpolate-size: allow-keywords;
+  }
+  .faq details::details-content {
+    block-size: 0;
+    overflow: clip;
+    transition:
+      block-size 350ms cubic-bezier(0.2, 0.7, 0.2, 1),
+      content-visibility 350ms allow-discrete;
+  }
+  .faq details[open]::details-content {
+    block-size: auto;
+  }
+}
+
+/* El sol del hero aparece al cargar. */
 @keyframes sun-rise {
   from {
     opacity: 0;

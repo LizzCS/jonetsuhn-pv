@@ -9,6 +9,7 @@ import {
   type ChangeEvent,
 } from "react";
 import Link from "next/link";
+import { olvidarPendiente } from "@/lib/pedidoGuardado";
 import { useParams, useRouter } from "next/navigation";
 import {
   Alert,
@@ -222,6 +223,8 @@ function Pago() {
     setErrorSubida(null);
     try {
       await subirComprobante(ticket.id_ticket, archivo);
+      // Ya tiene comprobante: volver a /pedido no debe retirar esta reserva
+      olvidarPendiente(ticket.horario.id_horario);
       setArchivo(null);
       await cargar(); // pasa a "Estamos revisando tu pago"
     } catch (e) {

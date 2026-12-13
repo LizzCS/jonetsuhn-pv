@@ -17,11 +17,15 @@ export default function AccesoForm() {
   const router = useRouter();
   const sesion = useSesion();
   const montado = useMontado();
-  const [modo, setModo] = useState<"invitado" | "login">("invitado");
+  const params = useSearchParams();
+  // ?modo=login abre directo la pestaña de iniciar sesión
+  const [modo, setModo] = useState<"invitado" | "login">(
+    params.get("modo") === "login" ? "login" : "invitado",
+  );
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState("");
-  // Página de la que viene (ej. el servicio que quería reservar)
-  const siguiente = destinoSeguro(useSearchParams().get("siguiente"));
+  // Página de la que viene (ej. el pedido que estaba armando)
+  const siguiente = destinoSeguro(params.get("siguiente"));
 
   // Quien ya inició sesión no necesita pasar por aquí
   useEffect(() => {
@@ -77,7 +81,7 @@ export default function AccesoForm() {
       </h1>
       <p className="mt-4 text-lg leading-relaxed text-ink/70">
         {siguiente
-          ? "Para reservar, inicia sesión o sigue como invitado. Después vuelves al servicio que elegiste."
+          ? "Para reservar, inicia sesión o sigue como invitado. Después regresas a donde ibas."
           : "Inicia sesión para ver tu historial, o sigue como invitado."}
       </p>
 

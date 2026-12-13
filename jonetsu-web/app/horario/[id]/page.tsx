@@ -37,9 +37,9 @@ export default function HorariosPage({
   return (
     <Suspense
       fallback={
-        <main style={{ padding: "40px" }}>
-          Cargando horarios y platos disponibles...
-        </main>
+        <p className="py-20 text-center text-lg text-ink/60">
+          Cargando horarios…
+        </p>
       }
     >
       <HorariosContenido params={params} />

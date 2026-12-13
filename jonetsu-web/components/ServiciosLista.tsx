@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import ImageSlot from "./ImageSlot";
 import Reveal from "./Reveal";
-import { formatFecha, type Servicio } from "@/lib/data";
+import { formatFecha, partesFecha, quedanPocos, type Servicio } from "@/lib/data";
+import FechaCalendario from "./FechaCalendario";
 import { INSTAGRAM, WHATSAPP } from "@/lib/contenido";
 
 type Estado = "abierto" | "ultimos" | "agotado" | "pronto";
@@ -31,20 +32,7 @@ function estadoDe(s: Servicio): Estado {
   if (abiertos.length === 0) return "agotado";
   const quedan = abiertos.reduce((n, h) => n + h.disponibles, 0);
   const total = abiertos.reduce((n, h) => n + h.total, 0);
-  return quedan <= Math.max(3, total * 0.2) ? "ultimos" : "abierto";
-}
-
-const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
-const MESES_CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
-
-// "2026-12-17" -> { dia: "17", mes: "dic", semana: "jueves" } (sin zona horaria)
-function partesFecha(iso: string) {
-  const [a, m, d] = iso.split("-").map(Number);
-  return {
-    dia: String(d),
-    mes: MESES_CORTOS[m - 1],
-    semana: DIAS[new Date(Date.UTC(a, m - 1, d)).getUTCDay()],
-  };
+  return quedanPocos(quedan, total) ? "ultimos" : "abierto";
 }
 
 const focus =
@@ -207,16 +195,7 @@ export default function ServiciosLista({
                         )}
                         {ETIQUETA[estado]}
                       </span>
-                      {/* Fecha como hoja de calendario */}
-                      <span
-                        aria-hidden="true"
-                        className="absolute top-4 right-4 grid w-16 overflow-hidden rounded-xl bg-paper text-center shadow-md"
-                      >
-                        <span className="bg-sun py-0.5 text-xs font-medium tracking-wider text-paper uppercase">
-                          {fecha.mes}
-                        </span>
-                        <span className="py-1 font-display text-3xl leading-tight">{fecha.dia}</span>
-                      </span>
+                      <FechaCalendario mes={fecha.mes} dia={fecha.dia} className="absolute top-4 right-4" />
                     </Link>
 
                     <h3 className="mt-5 font-display text-2xl font-normal">

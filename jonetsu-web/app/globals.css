@@ -160,3 +160,24 @@
     font-weight: normal;
   }
 }
+
+/* Número que "salta" al cambiar una cantidad (pedido) */
+@keyframes numero-pop {
+  0% {
+    transform: scale(0.6);
+    opacity: 0.4;
+  }
+  60% {
+    transform: scale(1.15);
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .numero-pop {
+    animation: numero-pop 260ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+}

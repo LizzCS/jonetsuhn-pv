@@ -48,3 +48,20 @@ export function formatFecha(iso: string) {
   const [, mes, dia] = iso.split("-");
   return `${Number(dia)} de ${MESES[Number(mes) - 1]}`;
 }
+
+const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+const MESES_CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+
+// "2026-12-17" -> { dia: "17", mes: "dic", semana: "jueves" } (sin zona horaria)
+export function partesFecha(iso: string) {
+  const [a, m, d] = iso.split("-").map(Number);
+  return {
+    dia: String(d),
+    mes: MESES_CORTOS[m - 1],
+    semana: DIAS[new Date(Date.UTC(a, m - 1, d)).getUTCDay()],
+  };
+}
+
+// Pocos platos: 3 o menos, o menos del 20% del total
+export const quedanPocos = (disponibles: number, total: number) =>
+  disponibles <= Math.max(3, total * 0.2);

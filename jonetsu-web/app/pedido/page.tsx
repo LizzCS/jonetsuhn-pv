@@ -1,72 +1,77 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import {
-  Alert,
-  Box,
-  Button,
-  CircularProgress,
-  GlobalStyles,
-  MenuItem,
-  Select,
-  Slider,
-  TextField,
-  Typography,
-} from "@mui/material";
-import { Inter, Marcellus } from "next/font/google";
+import ImageSlot from "@/components/ImageSlot";
+import FechaCalendario from "@/components/FechaCalendario";
 import {
   ApiError,
   crearTicket,
+  esBebida,
   getEvento,
   getPlatos,
   hora12,
+  retirarTicket,
+  soloFecha,
   type EventoApi,
   type HorarioApi,
 } from "@/lib/api";
-import type { Plato } from "@/lib/data";
+import { formatFecha, partesFecha, type Plato } from "@/lib/data";
 import { conSiguiente } from "@/lib/formularios";
+import {
+  ajustarACupos,
+  guardarPedido,
+  guardarPendiente,
+  recuperarPedido,
+  tomarPendiente,
+  type Pendiente,
+} from "@/lib/pedidoGuardado";
 import { cerrarSesion, useSesion } from "@/lib/session";
 
 // app/pedido/page.tsx
 // Se llega desde la página de horarios con:
 //   /pedido?servicio=<id_evento>&horario=<id_horario>
 
-const inter = Inter({ subsets: ["latin"], display: "swap" });
-const marcellus = Marcellus({
-  subsets: ["latin"],
-  weight: "400",
-  display: "swap",
-});
+const focus =
+  "focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sun";
+const h2 = "font-display text-[clamp(1.5rem,4vw,1.875rem)] font-normal";
+const MAX_NOTAS = 500;
 
-const RED = "#D42A1B";
-const SUN = "#EE3124";
-const LINE = "#E2E2E2";
-const SOFT = "#F6F6F6";
-const MUTED = "#5F5F5F";
+const dinero = (n: number) => `L ${n.toFixed(2)}`;
 
-const titulo = {
-  fontFamily: marcellus.style.fontFamily,
-  fontWeight: 400,
-  margin: 0,
-};
+type Producto = HorarioApi["productos"][number];
 
-const dinero = (n: number) => `L. ${n.toFixed(2)}`;
+// Si regresó con "atrás" después de confirmar, primero se libera esa reserva
+// (sin pagar) para que sus platos vuelvan a estar disponibles. Si la carga se
+// repite mientras tanto (React en desarrollo la corre dos veces), comparte
+// el mismo resultado en vez de perderlo.
+const liberando = new Map<string, Promise<Pendiente | null>>();
 
-// La categoría puede llegar como texto ("Bebidas") o como objeto ({ nombre })
-type Categoria = string | { nombre?: string } | null | undefined;
-const esBebida = (c: Categoria) =>
-  (typeof c === "string" ? c : (c?.nombre ?? ""))
-    .trim()
-    .toLowerCase()
-    .startsWith("bebida");
+function liberarAnterior(id_horario: string) {
+  const enCurso = liberando.get(id_horario);
+  if (enCurso) return enCurso;
+  const pendiente = tomarPendiente(id_horario);
+  if (!pendiente) return Promise.resolve(null);
+  const promesa = retirarTicket(pendiente.id_ticket)
+    .then(() => pendiente) // liberada: se recupera lo que había elegido
+    .catch((e: unknown) =>
+      // 404: ya la había retirado con "Volver" (también se recupera).
+      // Otro error (pagada, vencida): se deja como está.
+      e instanceof ApiError && e.status === 404 ? pendiente : null,
+    )
+    .finally(() => setTimeout(() => liberando.delete(id_horario), 1000));
+  liberando.set(id_horario, promesa);
+  return promesa;
+}
 
 function Pedidos() {
   const params = useSearchParams();
   const servicioId = params.get("servicio");
   const horarioId = params.get("horario");
+  const aqui = `/pedido?${params.toString()}`;
   const sesion = useSesion();
+  const router = useRouter();
 
   const [evento, setEvento] = useState<EventoApi | null>(null);
   const [horario, setHorario] = useState<HorarioApi | null>(null);
@@ -76,34 +81,59 @@ function Pedidos() {
 
   const [cantidades, setCantidades] = useState<Record<string, number>>({});
   const [notas, setNotas] = useState("");
+  const [abiertos, setAbiertos] = useState<Set<string>>(new Set());
 
-  const router = useRouter();
   const [enviando, setEnviando] = useState(false);
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
-  const [sinSesion, setSinSesion] = useState(false);
+  const [avisos, setAvisos] = useState<string[]>([]);
+  const [sesionVencida, setSesionVencida] = useState(false);
+  const [avisoLiberado, setAvisoLiberado] = useState(false);
   const [version, setVersion] = useState(0); // para volver a pedir los cupos
+  const dialogo = useRef<HTMLDialogElement>(null);
 
-  // Trae el servicio, se queda con el horario de la URL y cruza con el catálogo
-  // Sin servicio u horario en la URL no hay nada que cargar
+  // Lo elegido hasta ahora, para ajustarlo cuando lleguen cupos nuevos
+  const cantidadesRef = useRef(cantidades);
+  useEffect(() => {
+    cantidadesRef.current = cantidades;
+  }, [cantidades]);
+
   const faltanDatos = !servicioId || !horarioId;
 
+  // Trae el servicio y los cupos actuales del horario. Si la persona vuelve
+  // de iniciar sesión, recupera su selección y la ajusta a lo que queda.
   useEffect(() => {
     if (!servicioId || !horarioId) return;
-
     let cancelado = false;
 
-    Promise.all([getEvento(servicioId), getPlatos().catch(() => [] as Plato[])])
-      .then(([ev, platos]) => {
+    liberarAnterior(horarioId)
+      .then((anterior) =>
+        Promise.all([
+          anterior,
+          getEvento(servicioId),
+          getPlatos().catch(() => [] as Plato[]),
+        ]),
+      )
+      .then(([anterior, ev, platos]) => {
         if (cancelado) return;
-
         const h = ev.horarios.find((x) => x.id_horario === horarioId);
         if (!h) return setError("No encontramos ese horario en el servicio.");
         if (!h.abierto) return setError("Este horario está cerrado.");
 
+        const guardado = anterior ?? recuperarPedido(horarioId);
+        const { nuevas, avisos } = ajustarACupos(
+          guardado?.cantidades ?? cantidadesRef.current,
+          h.productos,
+        );
         setEvento(ev);
         setHorario(h);
         setCatalogo(new Map(platos.map((p) => [p.id, p])));
-        setCantidades({});
+        setCantidades(nuevas);
+        if (guardado?.notas) setNotas(guardado.notas);
+        setAvisos(avisos);
+        if (anterior) {
+          setErrorEnvio(null);
+          setAvisoLiberado(true);
+        }
       })
       .catch((e) => {
         if (cancelado) return;
@@ -120,25 +150,20 @@ function Pedidos() {
     };
   }, [servicioId, horarioId, version]);
 
-  // Productos del horario separados por categoría (precio y cupo vienen del API).
-  // La categoría se toma del producto del horario o, si no viene ahí, del catálogo.
-  const { platos, bebidasHorario } = useMemo(() => {
+  // La categoría viene en el producto del horario o, si no, en el catálogo
+  const { platos, bebidas } = useMemo(() => {
     const productos = horario?.productos ?? [];
-    const categoriaDe = (p: (typeof productos)[number]): Categoria =>
-      (p as { categoria?: Categoria }).categoria ??
-      (catalogo.get(p.id_producto) as { categoria?: Categoria } | undefined)
-        ?.categoria;
-
+    const bebida = (p: Producto) =>
+      esBebida(p.categoria ?? catalogo.get(p.id_producto)?.categoria ?? null);
     return {
-      platos: productos.filter((p) => !esBebida(categoriaDe(p))),
-      bebidasHorario: productos.filter((p) => esBebida(categoriaDe(p))),
+      platos: productos.filter((p) => !bebida(p)),
+      bebidas: productos.filter((p) => bebida(p)),
     };
   }, [horario, catalogo]);
 
-  // Platos y bebidas comparten `cantidades` (clave: id_producto)
   const lineas = useMemo(
     () =>
-      [...platos, ...bebidasHorario]
+      [...platos, ...bebidas]
         .filter((p) => (cantidades[p.id_producto] ?? 0) > 0)
         .map((p) => ({
           id: p.id_producto,
@@ -146,27 +171,39 @@ function Pedidos() {
           cant: cantidades[p.id_producto],
           subtotal: cantidades[p.id_producto] * Number(p.precio),
         })),
-    [platos, bebidasHorario, cantidades],
+    [platos, bebidas, cantidades],
   );
-
   const total = lineas.reduce((acc, l) => acc + l.subtotal, 0);
+  const unidades = lineas.reduce((acc, l) => acc + l.cant, 0);
 
-  // Crea el ticket (POST /tickets). El API valida horario abierto, cupos y
-  // precios; el total y la expiración los calcula el servidor.
+  const cambiar = (p: Producto, delta: number) =>
+    setCantidades((prev) => ({
+      ...prev,
+      [p.id_producto]: Math.min(p.disponibles, Math.max(0, (prev[p.id_producto] ?? 0) + delta)),
+    }));
+
+  // Antes de ir a /login se guarda la selección (vuelve aquí al terminar)
+  const pedirAcceso = (vencida: boolean) => {
+    if (horarioId) guardarPedido(horarioId, { cantidades, notas });
+    setSesionVencida(vencida);
+    dialogo.current?.showModal();
+  };
+
+  // Crea el ticket (POST /tickets). El API vuelve a revisar los cupos dentro
+  // de una transacción: si alguien reservó antes, responde 409 y no vende de más.
   const confirmar = async () => {
     if (!horario || lineas.length === 0 || enviando) return;
+    if (!sesion) return pedirAcceso(false);
 
     setEnviando(true);
     setErrorEnvio(null);
-    setSinSesion(false);
-
     try {
       const ticket = await crearTicket({
         id_horario: horario.id_horario,
         items: lineas.map((l) => ({ id_producto: l.id, cantidad: l.cant })),
         ...(notas.trim() && { notas: notas.trim() }),
         // Invitado: el API crea el pedido con sus datos y le da acceso por cookie
-        ...(sesion?.tipo === "invitado" && {
+        ...(sesion.tipo === "invitado" && {
           invitado: {
             nombre: sesion.nombre,
             apellido: sesion.apellido,
@@ -175,350 +212,472 @@ function Pedidos() {
           },
         }),
       });
-
+      // Si regresa con "atrás", esta reserva se libera al volver a cargar
+      guardarPendiente(horario.id_horario, {
+        id_ticket: ticket.id_ticket,
+        cantidades,
+        notas,
+      });
       router.push(`/confirmacion-pedido/${ticket.id_ticket}`);
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
-        // La sesión de la cuenta venció: se olvida para poder entrar de nuevo
-        if (sesion?.tipo === "cliente") cerrarSesion();
-        setSinSesion(true);
+        // La sesión de la cuenta venció: se olvida y se pide entrar de nuevo
+        if (sesion.tipo === "cliente") cerrarSesion();
+        pedirAcceso(true);
       } else if (e instanceof ApiError && e.status === 409) {
-        // Cupos o horario cambiaron: refresca las cantidades disponibles
-        setCargando(true);
-        setError(null);
+        // Otra persona reservó primero: se traen los cupos y se ajusta
+        setErrorEnvio("Mientras elegías, cambiaron los cupos. Revisa tu pedido y confirma de nuevo.");
         setVersion((v) => v + 1);
+      } else {
+        setErrorEnvio((e as Error).message);
       }
-      setErrorEnvio((e as Error).message);
     } finally {
       setEnviando(false);
     }
   };
 
-  return (
-    <main className={inter.className}>
-      <GlobalStyles
-        styles={{ "html, body": { backgroundColor: "#fff", margin: 0 } }}
+  if (faltanDatos || (!cargando && error)) {
+    return (
+      <section className="mx-auto max-w-xl px-6 py-24 text-center">
+        <p className="text-lg text-ink/70">
+          {faltanDatos ? "Primero elige un servicio y un horario." : error}
+        </p>
+        <Link
+          href={servicioId ? `/horario/${servicioId}` : "/servicios"}
+          className={`mt-8 inline-block rounded-full bg-ink px-6 py-3 font-medium text-paper transition-colors hover:bg-sun ${focus}`}
+        >
+          Elegir horario
+        </Link>
+      </section>
+    );
+  }
+
+  if (!evento || !horario) {
+    return (
+      <section aria-label="Cargando pedido" className="mx-auto max-w-6xl px-6 py-16">
+        <div className="h-32 rounded-2xl bg-mist/10 motion-safe:animate-pulse" />
+        <div className="mt-8 grid gap-4">
+          {[0, 1].map((i) => (
+            <div key={i} className="h-36 rounded-2xl bg-mist/10 motion-safe:animate-pulse" />
+          ))}
+        </div>
+      </section>
+    );
+  }
+
+  const iso = soloFecha(evento.fecha);
+  const fecha = partesFecha(iso);
+  const hora = hora12(horario.hora);
+
+  const resumen = (
+    <div className="rounded-2xl border border-ink/15 p-6">
+      <p className="text-sm tracking-[0.2em] text-ink/50 uppercase">Tu pedido</p>
+      {lineas.length === 0 ? (
+        <p className="mt-4 text-base text-ink/60">Aún no eliges nada. Usa + para agregar.</p>
+      ) : (
+        <ul className="mt-4 grid gap-2 text-base">
+          {lineas.map((l) => (
+            <li key={l.id} className="flex justify-between gap-3">
+              <span className="min-w-0">
+                <span className="text-ink/60">{l.cant} ×</span> {l.nombre}
+              </span>
+              <span className="whitespace-nowrap">{dinero(l.subtotal)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-5 flex items-baseline justify-between border-t border-ink/10 pt-4">
+        <span className="text-base text-ink/60">Total</span>
+        <span className="font-display text-3xl">{dinero(total)}</span>
+      </p>
+
+      <BotonConfirmar
+        lineas={lineas.length}
+        enviando={enviando}
+        onClick={confirmar}
+        className="mt-6 h-12 w-full"
       />
+      <p className="mt-3 text-center text-sm text-ink/50">
+        Tus cupos se apartan al confirmar. Luego subes tu comprobante.
+      </p>
+      {avisoLiberado && (
+        <p role="status" className="mt-4 rounded-xl bg-mist/15 px-4 py-3 text-sm text-ink/75">
+          Liberamos tu reserva anterior para que puedas cambiar tu pedido. Confirma de nuevo
+          cuando estés listo.
+        </p>
+      )}
+      <Avisos error={errorEnvio} avisos={avisos} />
+    </div>
+  );
 
-      <Box
-        sx={{
-          minHeight: "100vh",
-          bgcolor: "#fff",
-          color: "#000",
-          px: 3,
-          py: { xs: 5, md: 8 },
-        }}
-      >
-        <Box sx={{ maxWidth: 1120, mx: "auto" }}>
-          {cargando && !faltanDatos && (
-            <Box sx={{ display: "grid", placeItems: "center", py: 12 }}>
-              <CircularProgress sx={{ color: RED }} aria-label="Cargando" />
-            </Box>
-          )}
+  return (
+    <>
+      {/* 1. Encabezado corto con los pasos */}
+      <section className="bg-ink text-paper">
+        <div className="mx-auto max-w-6xl px-6 pt-8 pb-10">
+          <Link
+            href={`/horario/${evento.id_evento}`}
+            className={`inline-flex items-center gap-2 text-base text-paper/75 transition-colors hover:text-paper ${focus}`}
+          >
+            <span aria-hidden="true">←</span> Cambiar horario
+          </Link>
+          <div className="mt-8 flex items-center gap-5">
+            <FechaCalendario mes={fecha.mes} dia={fecha.dia} className="shrink-0" />
+            <div className="min-w-0">
+              <h1 className="font-display text-[clamp(1.75rem,5vw,2.75rem)] leading-tight font-normal">
+                Elige tus platos
+              </h1>
+              <p className="mt-1 text-base text-paper/80 sm:text-lg">
+                {evento.nombre} · {fecha.semana.charAt(0).toUpperCase() + fecha.semana.slice(1)}{" "}
+                {formatFecha(iso)} · {hora}
+              </p>
+            </div>
+          </div>
+          <ol aria-label="Pasos" className="mt-8 flex flex-wrap items-center gap-2 text-sm">
+            {[
+              { n: "Horario", estado: "hecho" },
+              { n: "Platos", estado: "actual" },
+              { n: "Pago", estado: "falta" },
+            ].map((p, i) => (
+              <li key={p.n} className="flex items-center gap-2" aria-current={p.estado === "actual" ? "step" : undefined}>
+                {i > 0 && <span aria-hidden="true" className="h-px w-6 bg-paper/30" />}
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 ${
+                    p.estado === "actual"
+                      ? "bg-sun text-paper"
+                      : p.estado === "hecho"
+                        ? "bg-paper/10 text-paper"
+                        : "text-paper/50 ring-1 ring-paper/20"
+                  }`}
+                >
+                  {p.estado === "hecho" && <span aria-hidden="true">✓</span>}
+                  {p.n}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
 
-          {(faltanDatos || (!cargando && error)) && (
-            <Box sx={{ textAlign: "center", py: 12 }}>
-              <Typography sx={{ color: MUTED, mb: 3 }}>{faltanDatos ? "Primero elige un servicio y un horario." : error}</Typography>
-              <Button
-                component={Link}
-                href={servicioId ? `/horario/${servicioId}` : "/servicios"}
-                variant="contained"
-                sx={{
-                  borderRadius: 999,
-                  textTransform: "none",
-                  px: 4,
-                  bgcolor: RED,
-                  "&:hover": { bgcolor: "#B8200F" },
-                }}
-              >
-                Elegir horario
-              </Button>
-            </Box>
-          )}
-
-          {!faltanDatos && !cargando && !error && evento && horario && (
-            <>
-              {/* Encabezado */}
-              <Typography
-                component="h1"
-                sx={{
-                  ...titulo,
-                  fontSize: { xs: 40, md: 56 },
-                  lineHeight: 1.1,
-                  mb: 1,
-                }}
-              >
-                Platos disponibles
-              </Typography>
-              <Typography sx={{ color: MUTED, mb: 6 }}>
-                {evento.nombre} · {hora12(horario.hora)}. Elige los platos y
-                bebidas disponibles.
-              </Typography>
-
-              {/* Platos del horario */}
-              {platos.length === 0 ? (
-                <Typography sx={{ color: MUTED }}>
-                  Este horario no tiene platos disponibles.
-                </Typography>
-              ) : (
-                <Box sx={{ display: "grid", gap: 3 }}>
-                  {platos.map((p) => {
-                    const info = catalogo.get(p.id_producto);
-                    const cant = cantidades[p.id_producto] ?? 0;
-                    const agotado = p.disponibles === 0;
-                    return (
-                      <Box
-                        key={p.id_producto}
-                        component="article"
-                        sx={{
-                          display: "grid",
-                          gap: 3,
-                          alignItems: "center",
-                          gridTemplateColumns: { xs: "1fr", md: "1fr 280px" },
-                          border: `1px solid ${LINE}`,
-                          p: { xs: 2, md: 3 },
-                          opacity: agotado ? 0.5 : 1,
-                        }}
-                      >
-                        <Box sx={{ minWidth: 0, order: { xs: 2, md: 1 } }}>
-                          <Typography
-                            component="h3"
-                            sx={{ ...titulo, fontSize: 28 }}
-                          >
-                            {p.nombre}
-                          </Typography>
-                          {info?.descripcion && (
-                            <Typography
-                              sx={{ color: MUTED, fontSize: 14, mb: 0.5 }}
-                            >
-                              {info.descripcion}
-                            </Typography>
-                          )}
-                          <Typography sx={{ fontSize: 14, mb: 2 }}>
-                            {dinero(Number(p.precio))} ·{" "}
-                            {agotado
-                              ? "Agotado"
-                              : `${p.disponibles} de ${p.cupo_total} disponibles`}
-                          </Typography>
-
-                          <Box
-                            sx={{
-                              display: "flex",
-                              alignItems: "center",
-                              gap: 3,
-                            }}
-                          >
-                            <Slider
-                              value={cant}
-                              min={0}
-                              max={p.disponibles}
-                              step={1}
-                              marks
-                              disabled={agotado}
-                              valueLabelDisplay="auto"
-                              aria-label={`Cantidad de ${p.nombre}`}
-                              onChange={(_, v) =>
-                                setCantidades((prev) => ({
-                                  ...prev,
-                                  [p.id_producto]: v as number,
-                                }))
-                              }
-                              sx={{ color: RED }}
-                            />
-                            <Typography
-                              sx={{
-                                ...titulo,
-                                fontSize: 28,
-                                minWidth: 36,
-                                textAlign: "right",
-                              }}
-                            >
-                              {cant}
-                            </Typography>
-                          </Box>
-                        </Box>
-
-                        <Box
-                          sx={{
-                            order: { xs: 1, md: 2 },
-                            aspectRatio: "1 / 1",
-                            border: `1px solid ${LINE}`,
-                            bgcolor: SOFT,
-                            display: "grid",
-                            placeItems: "center",
-                            overflow: "hidden",
-                          }}
-                        >
-                          {info?.imagenUrl ? (
-                            <Box
-                              component="img"
-                              src={info.imagenUrl}
-                              alt={p.nombre}
-                              sx={{
-                                width: "100%",
-                                height: "100%",
-                                objectFit: "cover",
-                              }}
-                            />
-                          ) : (
-                            <Box
-                              aria-hidden
-                              sx={{
-                                width: "62%",
-                                aspectRatio: "1 / 1",
-                                borderRadius: "50%",
-                                bgcolor: SUN,
-                                color: "#fff",
-                                display: "grid",
-                                placeItems: "center",
-                                fontFamily: marcellus.style.fontFamily,
-                                fontSize: 40,
-                              }}
-                            >
-                              {p.nombre.charAt(0).toUpperCase()}
-                            </Box>
-                          )}
-                        </Box>
-                      </Box>
-                    );
-                  })}
-                </Box>
-              )}
-
-              {/* Bebidas */}
-              <Typography
-                component="h2"
-                sx={{ ...titulo, fontSize: { xs: 28, md: 36 }, mt: 8, mb: 1 }}
-              >
-                Bebidas
-              </Typography>
-              <Typography sx={{ color: MUTED, mb: 3 }}>
-                Si quieres, puedes pedir tus bebidas desde ya.
-              </Typography>
-
-              <Box
-                sx={{
-                  display: "grid",
-                  gap: 2.5,
-                  gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-                }}
-              >
-                {bebidasHorario.length === 0 && (
-                  <Typography sx={{ color: MUTED }}>
-                    Este horario no tiene bebidas disponibles.
-                  </Typography>
-                )}
-                {bebidasHorario.map((b) => {
-                  const agotado = b.disponibles === 0;
-                  // opciones 0..disponibles (tope de 10 para que el menú sea manejable)
-                  const opciones = Array.from(
-                    { length: Math.min(b.disponibles, 10) + 1 },
-                    (_, n) => n,
-                  );
+      <div className="mx-auto grid max-w-6xl gap-x-12 gap-y-14 px-6 pt-12 pb-32 sm:pt-16 lg:grid-cols-[1fr_22rem] lg:pb-20">
+        <div className="grid content-start gap-14">
+          {/* 2. Platos */}
+          <section aria-labelledby="platos-titulo">
+            <h2 id="platos-titulo" className={h2}>Platos</h2>
+            {platos.length === 0 ? (
+              <p className="mt-5 text-lg text-ink/60">Este horario no tiene platos disponibles.</p>
+            ) : (
+              <ul className="mt-6 grid gap-4">
+                {platos.map((p) => {
+                  const info = catalogo.get(p.id_producto);
+                  const descripcion = info?.descripcion ?? "";
+                  const larga = descripcion.length > 110;
+                  const abierto = abiertos.has(p.id_producto);
                   return (
-                    <Box
-                      key={b.id_producto}
-                      sx={{
-                        border: `1px solid ${LINE}`,
-                        p: 2,
-                        minWidth: 0,
-                        opacity: agotado ? 0.5 : 1,
-                      }}
+                    <Tarjeta
+                      key={p.id_producto}
+                      producto={p}
+                      cant={cantidades[p.id_producto] ?? 0}
+                      onCambiar={(d) => cambiar(p, d)}
+                      imagen={info?.imagenUrl ?? null}
+                      grande
                     >
-                      <Typography sx={{ ...titulo, fontSize: 20 }}>
-                        {b.nombre}
-                      </Typography>
-                      <Typography sx={{ color: MUTED, fontSize: 14, mb: 1.5 }}>
-                        {dinero(Number(b.precio))} ·{" "}
-                        {agotado ? "Agotado" : `${b.disponibles} disponibles`}
-                      </Typography>
-                      <Select
-                        fullWidth
-                        size="small"
-                        disabled={agotado}
-                        value={cantidades[b.id_producto] ?? 0}
-                        onChange={(e) =>
-                          setCantidades((prev) => ({
-                            ...prev,
-                            [b.id_producto]: Number(e.target.value),
-                          }))
-                        }
-                      >
-                        {opciones.map((n) => (
-                          <MenuItem key={n} value={n}>
-                            {n}
-                          </MenuItem>
-                        ))}
-                      </Select>
-                    </Box>
+                      {descripcion && (
+                        <div className="mt-1.5">
+                          <p className={`text-sm leading-relaxed text-ink/65 ${abierto ? "" : "line-clamp-2"}`}>
+                            {descripcion}
+                          </p>
+                          {larga && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setAbiertos((prev) => {
+                                  const s = new Set(prev);
+                                  if (s.has(p.id_producto)) s.delete(p.id_producto);
+                                  else s.add(p.id_producto);
+                                  return s;
+                                })
+                              }
+                              aria-expanded={abierto}
+                              className={`mt-1 text-sm font-medium underline underline-offset-4 hover:text-sun ${focus}`}
+                            >
+                              {abierto ? "Ver menos" : "Ver más"}
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </Tarjeta>
                   );
                 })}
-              </Box>
+              </ul>
+            )}
+          </section>
 
-              {/* Notas + confirmar */}
-              <Box sx={{ mt: 8, maxWidth: 560 }}>
-                <Typography
-                  component="h2"
-                  sx={{ ...titulo, fontSize: 28, mb: 1.5 }}
-                >
-                  Notas
-                </Typography>
-                <TextField
-                  fullWidth
-                  multiline
-                  minRows={5}
-                  placeholder="Alergias, preferencias, indicaciones para la cocina…"
-                  value={notas}
-                  onChange={(e) => setNotas(e.target.value)}
-                />
-                <Button
-                  variant="contained"
-                  disabled={lineas.length === 0 || enviando}
-                  onClick={confirmar}
-                  sx={{
-                    mt: 3,
-                    minHeight: 48,
-                    px: 4,
-                    textTransform: "none",
-                    fontWeight: 600,
-                    bgcolor: RED,
-                    color: "#fff",
-                    "&:hover": { bgcolor: "#B8200F" },
-                    "&.Mui-disabled": { bgcolor: "#E8E8E8", color: MUTED },
-                  }}
-                >
-                  {enviando
-                    ? "Reservando…"
-                    : `Confirmar Platos y Bebidas · ${dinero(total)}`}
-                </Button>
-
-                {errorEnvio && (
-                  <Alert
-                    severity="error"
-                    sx={{ mt: 2, borderRadius: 0 }}
-                    action={
-                      sinSesion ? (
-                        // Vuelve a este mismo pedido después de entrar
-                        <Button
-                          component={Link}
-                          href={conSiguiente("/login", `/pedido?${params.toString()}`)}
-                          color="inherit"
-                          size="small"
-                        >
-                          Iniciar sesión
-                        </Button>
-                      ) : undefined
-                    }
-                  >
-                    {errorEnvio}
-                  </Alert>
-                )}
-              </Box>
-            </>
+          {/* 3. Bebidas (solo si el horario tiene) */}
+          {bebidas.length > 0 && (
+            <section aria-labelledby="bebidas-titulo">
+              <h2 id="bebidas-titulo" className={h2}>Bebidas</h2>
+              <p className="mt-2 text-base text-ink/60">Opcional: pídelas desde ya.</p>
+              <ul className="mt-6 grid gap-4 sm:grid-cols-2">
+                {bebidas.map((b) => (
+                  <Tarjeta
+                    key={b.id_producto}
+                    producto={b}
+                    cant={cantidades[b.id_producto] ?? 0}
+                    onCambiar={(d) => cambiar(b, d)}
+                    imagen={catalogo.get(b.id_producto)?.imagenUrl ?? null}
+                  />
+                ))}
+              </ul>
+            </section>
           )}
-        </Box>
-      </Box>
-    </main>
+
+          {/* 4. Notas */}
+          <section aria-labelledby="notas-titulo">
+            <h2 id="notas-titulo" className={h2}>Notas</h2>
+            <label htmlFor="notas" className="mt-2 block text-base text-ink/60">
+              ¿Alguna alergia o indicación para la cocina? (opcional)
+            </label>
+            <textarea
+              id="notas"
+              value={notas}
+              maxLength={MAX_NOTAS}
+              rows={4}
+              onChange={(e) => setNotas(e.target.value)}
+              placeholder="Ej.: sin cebollín, alergia al maní…"
+              className="mt-4 block w-full resize-y rounded-2xl border border-ink/20 bg-paper px-5 py-4 text-base transition-colors placeholder:text-ink/35 hover:border-ink/40 focus:border-sun focus:outline-none"
+            />
+            <p className="mt-2 text-right text-sm text-ink/45">
+              {notas.length}/{MAX_NOTAS}
+            </p>
+          </section>
+        </div>
+
+        {/* 5. Resumen en vivo: fijo a la derecha en computadora */}
+        <aside aria-label="Resumen del pedido" className="self-start lg:sticky lg:top-24">
+          {resumen}
+        </aside>
+      </div>
+
+      {/* Celular: barra abajo (deja libre la esquina del botón del chat) */}
+      {lineas.length > 0 && (
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-ink/10 bg-paper/95 py-3 pr-24 pl-4 backdrop-blur lg:hidden">
+          <div className="-mt-1 mb-2 empty:hidden">
+            <Avisos error={errorEnvio} avisos={avisos} />
+          </div>
+          <div className="flex items-center gap-4">
+            <p className="shrink-0 leading-tight">
+              <span className="block text-xs text-ink/60">
+                {unidades} {unidades === 1 ? "producto" : "productos"}
+              </span>
+              <span className="font-display text-xl">{dinero(total)}</span>
+            </p>
+            <BotonConfirmar
+              lineas={lineas.length}
+              enviando={enviando}
+              onClick={confirmar}
+              className="h-12 flex-1"
+              texto="Confirmar"
+            />
+          </div>
+        </div>
+      )}
+
+      {/* 6. Iniciar sesión o seguir como invitado, sin perder lo elegido */}
+      <dialog
+        ref={dialogo}
+        aria-labelledby="acceso-titulo"
+        onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}
+        className="m-auto w-[min(92vw,28rem)] rounded-2xl bg-paper p-0 text-ink backdrop:bg-ink/70"
+      >
+        <div className="p-7">
+          <span aria-hidden="true" className="block size-3 rounded-full bg-sun" />
+          <h2 id="acceso-titulo" className="mt-4 font-display text-2xl">
+            {sesionVencida ? "Tu sesión venció" : "Un paso más para confirmar"}
+          </h2>
+          <p className="mt-2 text-base leading-relaxed text-ink/70">
+            Guardamos lo que elegiste. Entra con tu cuenta o sigue como invitado y vuelves aquí
+            mismo.
+          </p>
+          <div className="mt-6 grid gap-3">
+            <Link
+              href={`${conSiguiente("/login", aqui)}&modo=login`}
+              className={`grid h-12 place-items-center rounded-full bg-ink font-medium text-paper transition-colors hover:bg-sun ${focus}`}
+            >
+              Iniciar sesión
+            </Link>
+            <Link
+              href={conSiguiente("/login", aqui)}
+              className={`grid h-12 place-items-center rounded-full font-medium ring-1 ring-ink/30 transition-colors hover:bg-ink hover:text-paper ${focus}`}
+            >
+              Continuar como invitado
+            </Link>
+          </div>
+          <p className="mt-5 text-center text-sm text-ink/60">
+            ¿No tienes cuenta?{" "}
+            <Link href={conSiguiente("/registro", aqui)} className={`underline underline-offset-4 hover:text-sun ${focus}`}>
+              Crea una
+            </Link>
+          </p>
+          <form method="dialog" className="mt-4 text-center">
+            <button className={`text-sm text-ink/50 hover:text-ink ${focus}`}>Seguir eligiendo</button>
+          </form>
+        </div>
+      </dialog>
+    </>
+  );
+}
+
+function Tarjeta({
+  producto: p,
+  cant,
+  onCambiar,
+  imagen,
+  grande = false,
+  children,
+}: {
+  producto: Producto;
+  cant: number;
+  onCambiar: (delta: number) => void;
+  imagen: string | null;
+  grande?: boolean;
+  children?: React.ReactNode;
+}) {
+  const agotado = p.disponibles <= 0;
+  const elegido = cant > 0;
+  return (
+    <li
+      className={`flex gap-4 rounded-2xl border p-3 transition-colors sm:gap-5 sm:p-4 ${
+        agotado
+          ? "border-dashed border-ink/15 opacity-55"
+          : elegido
+            ? "border-sun bg-sun/5"
+            : "border-ink/15"
+      }`}
+    >
+      <ImageSlot
+        src={imagen}
+        alt={p.nombre}
+        className={`shrink-0 rounded-xl [&_svg]:size-6 ${grande ? "size-24 sm:size-32" : "size-16 sm:size-20"} ${
+          agotado ? "grayscale" : ""
+        }`}
+      />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <h3 className={`font-display leading-snug ${grande ? "text-xl" : "text-lg"}`}>{p.nombre}</h3>
+        {children}
+        <div className="mt-auto flex flex-wrap items-end justify-between gap-x-4 gap-y-2 pt-3">
+          <p className="text-sm">
+            <span className="font-medium">{dinero(Number(p.precio))}</span>
+            <span className={agotado ? "text-sun" : "text-ink/55"}>
+              {" · "}
+              {agotado ? "Agotado" : `quedan ${p.disponibles}`}
+            </span>
+          </p>
+          {!agotado && (
+            <div className="flex items-center gap-1" role="group" aria-label={`Cantidad de ${p.nombre}`}>
+              <BotonCantidad etiqueta={`Quitar ${p.nombre}`} disabled={cant === 0} onClick={() => onCambiar(-1)}>
+                −
+              </BotonCantidad>
+              <span
+                key={cant}
+                aria-live="polite"
+                className={`numero-pop w-9 text-center text-xl font-semibold tabular-nums ${elegido ? "text-sun" : "text-ink/35"}`}
+              >
+                {cant}
+              </span>
+              <BotonCantidad
+                etiqueta={`Agregar ${p.nombre}`}
+                disabled={cant >= p.disponibles}
+                onClick={() => onCambiar(1)}
+                primario
+              >
+                +
+              </BotonCantidad>
+            </div>
+          )}
+        </div>
+      </div>
+    </li>
+  );
+}
+
+function BotonCantidad({
+  etiqueta,
+  disabled,
+  onClick,
+  primario = false,
+  children,
+}: {
+  etiqueta: string;
+  disabled: boolean;
+  onClick: () => void;
+  primario?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={etiqueta}
+      disabled={disabled}
+      onClick={onClick}
+      className={`grid size-10 place-items-center rounded-full text-xl leading-none transition-all active:scale-90 disabled:cursor-not-allowed disabled:opacity-30 ${focus} ${
+        primario
+          ? "bg-ink text-paper hover:bg-sun disabled:hover:bg-ink"
+          : "ring-1 ring-ink/25 hover:ring-ink"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function BotonConfirmar({
+  lineas,
+  enviando,
+  onClick,
+  className = "",
+  texto = "Confirmar pedido",
+}: {
+  lineas: number;
+  enviando: boolean;
+  onClick: () => void;
+  className?: string;
+  texto?: string;
+}) {
+  const vacio = lineas === 0;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={vacio || enviando}
+      className={`group flex items-center justify-center gap-2 rounded-full text-base font-medium transition-colors ${focus} ${className} ${
+        vacio ? "cursor-not-allowed bg-ink/5 text-ink/45" : "bg-ink text-paper hover:bg-sun"
+      }`}
+    >
+      {enviando ? "Reservando…" : vacio ? "Agrega al menos un plato" : texto}
+      {!vacio && !enviando && (
+        <span aria-hidden="true" className="transition-transform group-hover:translate-x-1">→</span>
+      )}
+    </button>
+  );
+}
+
+function Avisos({ error, avisos }: { error: string | null; avisos: string[] }) {
+  if (!error && avisos.length === 0) return null;
+  return (
+    <div role="alert" className="mt-4 rounded-xl bg-sun/10 px-4 py-3 text-sm text-sun">
+      {error && <p>{error}</p>}
+      {avisos.length > 0 && (
+        <>
+          <p className={error ? "mt-2 font-medium" : "font-medium"}>Ajustamos tu pedido:</p>
+          <ul className="mt-1 list-disc pl-5">
+            {avisos.map((a) => (
+              <li key={a}>{a}</li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
   );
 }
 

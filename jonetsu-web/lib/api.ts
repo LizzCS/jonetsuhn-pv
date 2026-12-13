@@ -139,10 +139,10 @@ function aServicio(e: EventoApi): Servicio {
 }
 
 // Las bebidas no cuentan para "quedan X platos"
-const esBebida = (c: DisponibilidadApi["categoria"]) =>
+export const esBebida = (c: DisponibilidadApi["categoria"]) =>
   (typeof c === "string" ? c : (c?.nombre ?? "")).trim().toLowerCase().startsWith("bebida");
 
-function aHorarioResumen(h: HorarioApi): HorarioResumen {
+export function aHorarioResumen(h: HorarioApi): HorarioResumen {
   const platos = h.productos.filter((p) => !esBebida(p.categoria));
   return {
     id: h.id_horario,

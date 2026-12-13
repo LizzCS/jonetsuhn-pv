@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Campo from "./Campo";
 import { guardarSesion, useMontado, useSesion } from "@/lib/session";
 import { aSesion, reenviarCodigo, registrar, verificarCorreo } from "@/lib/api";
+import { conSiguiente, destinoSeguro, ERROR_TELEFONO, normalizarTelefono } from "@/lib/formularios";
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sun";
@@ -35,11 +36,13 @@ export default function RegistroForm() {
   const [aviso, setAviso] = useState("");
   const [error, setError] = useState("");
   const [enviando, setEnviando] = useState(false);
+  // Página a la que se vuelve al terminar (ej. el servicio que quería reservar)
+  const siguiente = destinoSeguro(useSearchParams().get("siguiente"));
 
   // Quien ya inició sesión no necesita crear cuenta
   useEffect(() => {
-    if (montado && sesion?.tipo === "cliente") router.replace("/perfil");
-  }, [montado, sesion, router]);
+    if (montado && sesion?.tipo === "cliente") router.replace(siguiente ?? "/perfil");
+  }, [montado, sesion, router, siguiente]);
 
   async function crearCuenta(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -51,6 +54,12 @@ export default function RegistroForm() {
       return;
     }
 
+    const telefono = normalizarTelefono(texto(f, "telefono"));
+    if (!telefono) {
+      setError(ERROR_TELEFONO);
+      return;
+    }
+
     setEnviando(true);
     setError("");
     try {
@@ -58,7 +67,7 @@ export default function RegistroForm() {
         nombre: texto(f, "nombre"),
         apellido: texto(f, "apellido"),
         email: texto(f, "email").toLowerCase(),
-        telefono: texto(f, "telefono"),
+        telefono,
         password,
       });
       setEmail(r.email);
@@ -80,7 +89,7 @@ export default function RegistroForm() {
     try {
       const usuario = await verificarCorreo(email, texto(f, "codigo"));
       guardarSesion(aSesion(usuario));
-      router.push("/perfil");
+      router.push(siguiente ?? "/perfil");
     } catch (err) {
       setError(mensajeDe(err));
       setEnviando(false);
@@ -123,7 +132,7 @@ export default function RegistroForm() {
           <Campo label="Nombre" name="nombre" autoComplete="given-name" maxLength={100} required />
           <Campo label="Apellido" name="apellido" autoComplete="family-name" maxLength={100} required />
           <Campo label="Correo" name="email" type="email" autoComplete="email" maxLength={254} required />
-          <Campo label="Número telefónico" name="telefono" type="tel" autoComplete="tel" maxLength={20} required />
+          <Campo label="Número telefónico" name="telefono" type="tel" autoComplete="tel" maxLength={20} required placeholder="9468-0759" />
           <Campo
             label="Contraseña"
             name="password"
@@ -148,7 +157,7 @@ export default function RegistroForm() {
           </button>
           <p className="text-center text-base text-ink/70">
             ¿Ya tienes cuenta?{" "}
-            <Link href="/login" className={enlace}>
+            <Link href={conSiguiente("/login", siguiente)} className={enlace}>
               Inicia sesión
             </Link>
           </p>

@@ -180,15 +180,27 @@ export class TicketService implements OnModuleInit, OnModuleDestroy {
   // READ - Obtener tickets (historial), con filtros opcionales.
   // Admin: todos. Cliente: los de su cuenta. Invitado: los de su cookie.
   async findAll(filtros: FiltroTicketsDto, acceso: Acceso) {
-    const alcance = this.alcanceTickets(filtros, acceso);
+    return this.listar({
+      ...this.alcanceTickets(filtros, acceso),
+      ...(filtros.estado !== undefined && { estado: filtros.estado }),
+    });
+  }
 
+  // READ - Historial del perfil: solo los pedidos de la cuenta con sesión.
+  // No usa findAll porque ahí el admin ve todos los pedidos y la cookie de
+  // invitado suma pedidos hechos sin cuenta en ese navegador.
+  async findMios(acceso: Acceso) {
+    if (!acceso.usuario) {
+      throw new UnauthorizedException('Inicia sesión para ver tus pedidos');
+    }
+    return this.listar({ id_user: acceso.usuario.sub });
+  }
+
+  private async listar(where: Prisma.ticketWhereInput) {
     await cancelarReservasVencidas(this.prisma);
 
     return this.prisma.ticket.findMany({
-      where: {
-        ...alcance,
-        ...(filtros.estado !== undefined && { estado: filtros.estado }),
-      },
+      where,
       select: {
         id_ticket: true,
         id_user: true,
@@ -215,6 +227,7 @@ export class TicketService implements OnModuleInit, OnModuleDestroy {
                 id_evento: true,
                 nombre: true,
                 fecha: true,
+                imagen_url: true,
               },
             },
           },
@@ -256,8 +269,11 @@ export class TicketService implements OnModuleInit, OnModuleDestroy {
           include: {
             evento: {
               select: {
+                id_evento: true,
                 nombre: true,
                 fecha: true,
+                imagen_url: true,
+                descripcion: true,
               },
             },
           },

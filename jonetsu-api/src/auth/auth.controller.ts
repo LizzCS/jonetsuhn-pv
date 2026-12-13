@@ -15,7 +15,7 @@ import { LoginDto } from './dto/login-dto.js';
 import { RegisterDto } from './dto/register-dto.js';
 import { ReenviarCodigoDto, VerificarCorreoDto } from './dto/verificar-dto.js';
 import { VerificacionService } from './verificacion.service.js';
-import { COOKIE_SESION, opcionesCookie } from './acceso.js';
+import { COOKIE_INVITADO, COOKIE_SESION, opcionesCookie } from './acceso.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
 
 interface AuthenticatedRequest extends Request {
@@ -86,6 +86,9 @@ export class AuthController {
   logout(@Res({ passthrough: true }) res: Response) {
     const { maxAge: _, ...opciones } = opcionesCookie(0);
     res.clearCookie(COOKIE_SESION, opciones);
+    // También el acceso de invitado: en un dispositivo compartido, la siguiente
+    // persona no debe poder ver pedidos hechos antes en ese navegador
+    res.clearCookie(COOKIE_INVITADO, opciones);
 
     return {
       message: 'Sesión cerrada correctamente',

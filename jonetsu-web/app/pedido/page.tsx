@@ -28,6 +28,8 @@ import {
   type Pendiente,
 } from "@/lib/pedidoGuardado";
 import { cerrarSesion, useSesion } from "@/lib/session";
+import { useSondeo } from "@/lib/useSondeo";
+import EnVivo from "@/components/EnVivo";
 
 // app/pedido/page.tsx
 // Se llega desde la página de horarios con:
@@ -150,6 +152,28 @@ function Pedidos() {
     };
   }, [servicioId, horarioId, version]);
 
+  // Cupos en vivo: si otra persona reserva mientras esta elige, se ve aquí y
+  // lo elegido se ajusta a lo que queda (el API igual valida al confirmar)
+  useSondeo(
+    async () => {
+      if (!servicioId || !horarioId) return;
+      const ev = await getEvento(servicioId);
+      const h = ev.horarios.find((x) => x.id_horario === horarioId);
+      if (!h || !h.abierto) {
+        setError("Este horario se cerró. Elige otro horario.");
+        return;
+      }
+      const { nuevas, avisos } = ajustarACupos(cantidadesRef.current, h.productos);
+      setHorario(h);
+      if (avisos.length > 0) {
+        setCantidades(nuevas);
+        setAvisos(avisos);
+      }
+    },
+    8_000,
+    { activo: Boolean(horario) && !enviando },
+  );
+
   // La categoría viene en el producto del horario o, si no, en el catálogo
   const { platos, bebidas } = useMemo(() => {
     const productos = horario?.productos ?? [];
@@ -271,7 +295,10 @@ function Pedidos() {
 
   const resumen = (
     <div className="rounded-2xl border border-ink/15 p-6">
-      <p className="text-sm tracking-[0.2em] text-ink/50 uppercase">Tu pedido</p>
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-sm tracking-[0.2em] text-ink/50 uppercase">Tu pedido</p>
+        <EnVivo />
+      </div>
       {lineas.length === 0 ? (
         <p className="mt-4 text-base text-ink/60">Aún no eliges nada. Usa + para agregar.</p>
       ) : (

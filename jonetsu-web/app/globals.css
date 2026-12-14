@@ -1,0 +1,194 @@
+@import "tailwindcss";
+@source "../components";
+
+:root {
+  --ink: #000000;
+  --sun: #f0311f;
+  --paper: #ffffff;
+  --mist: #759ead;
+  --exito: #065f46;
+  --exito-fondo: #d1fae5;
+}
+
+/* Solo el panel de administración va en oscuro: dentro de él se
+   invierten la tinta y el papel. El resto del sitio conserva sus colores.
+   AdminShell pone data-panel en <html> mientras se está en /admin, así la
+   barra y el pie también se oscurecen, y lo quita al salir del panel. */
+[data-panel] {
+  --ink: #f4f4f4;
+  --paper: #0d0d0d;
+  --mist: #8fb3c2;
+  --exito: #6ee7b7;
+  --exito-fondo: rgb(16 185 129 / 0.16);
+  color-scheme: dark;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+@theme inline {
+  --color-ink: var(--ink);
+  --color-sun: var(--sun);
+  --color-paper: var(--paper);
+  --color-mist: var(--mist);
+  --color-exito: var(--exito);
+  --color-exito-fondo: var(--exito-fondo);
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  /* Títulos: Marcellus (cargada en layout.tsx) */
+  --font-display: var(--font-marcellus), Georgia, serif;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 1rem;
+  }
+}
+
+/* Efectos de Inicio y Sobre nosotros. Todos se apagan con
+   "reducir movimiento" (prefers-reduced-motion). */
+
+/* Letras que suben desde una máscara (components/efectos/LetrasMascara) */
+.letra-mascara {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: bottom;
+  padding-bottom: 0.1em;
+}
+.letra {
+  display: inline-block;
+}
+@keyframes letra-sube {
+  from {
+    transform: translateY(110%);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes aparecer {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .letra {
+    animation: letra-sube 900ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+  .aparecer {
+    animation: aparecer 800ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+
+  /* Preguntas frecuentes: la respuesta se despliega suave (navegadores que
+     lo soportan; en los demás se abre al instante) */
+  .faq {
+    interpolate-size: allow-keywords;
+  }
+  .faq details::details-content {
+    block-size: 0;
+    overflow: clip;
+    transition:
+      block-size 350ms cubic-bezier(0.2, 0.7, 0.2, 1),
+      content-visibility 350ms allow-discrete;
+  }
+  .faq details[open]::details-content {
+    block-size: auto;
+  }
+}
+
+/* El sol del hero aparece al cargar. */
+@keyframes sun-rise {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sun-enter {
+    animation: sun-rise 900ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .reveal {
+    transition:
+      opacity 700ms cubic-bezier(0.2, 0.7, 0.2, 1),
+      transform 700ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  .reveal-below {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  .reveal-above {
+    opacity: 0;
+    transform: translateY(-24px);
+  }
+  .reveal-shown {
+    opacity: 1;
+    transform: none;
+  }
+
+  /*JUST FOR HORARIO PAGE*/
+  #horario {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 20px;
+    cursor: pointer;
+  }
+
+  .hora-boton {
+    background-color: #f0311f !important;
+    display: flex !important;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    padding: 15px 25px !important;
+  }
+
+  .hora-texto {
+    font-size: 20px;
+    font-weight: bold;
+  }
+
+  .platos-texto {
+    font-size: 12px;
+    font-weight: normal;
+  }
+}
+
+/* Número que "salta" al cambiar una cantidad (pedido) */
+@keyframes numero-pop {
+  0% {
+    transform: scale(0.6);
+    opacity: 0.4;
+  }
+  60% {
+    transform: scale(1.15);
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .numero-pop {
+    animation: numero-pop 260ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+}
